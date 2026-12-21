@@ -1,9 +1,9 @@
 class_name TestMenu
 extends RefCounted
 const TEST: = ["ЛОКАЦИИ", "МАШИНЫ", "МИР", "ПОМОЩЬ", "ПРИБОРЫ", "СИСТЕМА", "ТАЧ"]
-const PREFS: = ["СИСТЕМА", "ТАЧ", "ПОМОЩЬ", "ПРИБОРЫ", "МИР"]
+const PREFS: = ["СИСТЕМА", "ЗВУК", "ТАЧ", "ПОМОЩЬ", "ПРИБОРЫ", "МИР"]
 const HELP: = ["ЕЗДА", "ГЕЙМПАД", "МЕНЮ", "ЗАЕЗДЫ"]
-const ORDER: = [5, 6, 3, 4, 2]
+const ORDER: = [5, 7, 6, 3, 4, 2]
 const QUALITY: = ["Лёгкая", "Высокая", "Ультра"]
 const STEER_MODES: = ["Кнопки", "Слайдер", "Гироскоп"]
 const PRESETS: = ["Стандарт", "Компакт", "Широкий", "Своя"]
@@ -19,7 +19,7 @@ var poi: Array
 var names: Array
 var mode: = 0
 var list: Array = []
-var last_density: = 0.626
+var last_density: = 0.30 if OS.has_feature("mobile") else 0.626
 
 func install(ui: Sheet) -> void :
 	h = ui
@@ -61,7 +61,9 @@ func update() -> void :
 			list = [["Частота кадров", h.bool_text(p.show_fps)], ["Телеметрия и XYZ", h.bool_text(p.telemetry)], ["Спидометр", h.bool_text(p.speed)], ["Единицы", "mph" if p.imperial else "км/ч"], ["Тряска камеры", h.bool_text(p.shake)], ["Ремонт на месте", "F"], ["Вернуть на колёса", "R"], ["Замедление при аварии", h.bool_text(p.slow_crash)]]
 		5:
 			var fps_txt: String = "Макс" if int(p.fps_cap) == 0 else "%d FPS" % int(p.fps_cap)
-			list = [["Графика", QUALITY[w.quality]], ["Лимит FPS", fps_txt], ["Авто-охлаждение", h.bool_text(p.auto_cool)], ["Разрешение 3D", "%d%%" % roundi(p.scale * 100.0)], ["Общая громкость", "%d%%" % roundi(p.volume * 100.0)], ["Радио SIGNAL 93.6", h.bool_text(p.music)], ["Сохранить профиль", "F5"]]
+			list = [["Графика", QUALITY[w.quality]], ["Лимит FPS", fps_txt], ["Авто-охлаждение", h.bool_text(p.auto_cool)], ["Разрешение 3D", "%d%%" % roundi(p.scale * 100.0)], ["Трафик", h.bool_text(host.traffic.density > 0.001)], ["Плотность трафика", "%d%%" % roundi(host.traffic.density * 100.0)], ["Сохранить профиль", "F5"]]
+		7:
+			list = [["Звук игры", "Выкл" if bool(p.muted) else "Вкл"], ["Общая громкость", "%d%%" % roundi(float(p.volume) * 100.0)], ["Двигатель", "%d%%" % roundi(float(p.motor_vol) * 100.0)], ["Эффекты и среда", "%d%%" % roundi(float(p.sfx_vol) * 100.0)], ["Радио SIGNAL 93.6", h.bool_text(p.music)], ["Громкость радио", "%d%%" % roundi(float(p.music_vol) * 100.0)]]
 		6:
 			list = [["Тип руля", STEER_MODES[int(p.steer_mode)]], ["Пресет раскладки", PRESETS[int(p.layout_preset)]], ["Размер кнопок", "%d%%" % roundi(float(p.btn_scale) * 100.0)], ["Прозрачность", "%d%%" % roundi(float(p.btn_opacity) * 100.0)], ["Чувств. руля", "%.1f×" % float(p.steer_sens)], ["Зеркально (левша)", h.bool_text(p.swap_sides)], ["Виброотклик", h.bool_text(p.haptics)], ["Автогаз (круиз)", h.bool_text(p.auto_gas)], ["Редактор кнопок", "Открыть"]]
 
@@ -92,9 +94,14 @@ func adjust(dir: int) -> void :
 						last_density = host.traffic.density
 						host.traffic.set_density(0.0)
 					else:
-						host.traffic.set_density(last_density)
+						host.traffic.set_density(maxf(0.15, last_density))
 						host.traffic.seed_around()
-				5: host.traffic.set_density(snappedf(host.traffic.density + dir * 0.05, 0.05))
+					p.density = host.traffic.density
+				5:
+					var nd2: float = clampf(snappedf(host.traffic.density + dir * 0.05, 0.05), 0.0, 1.0)
+					host.traffic.set_density(nd2)
+					if nd2 > 0.001: last_density = nd2
+					p.density = nd2
 				6:
 					d.lights_mode = posmod(d.lights_mode + dir, 3)
 					p.lights = d.lights_mode
@@ -133,9 +140,28 @@ func adjust(dir: int) -> void :
 						host.set_render_scale(p.scale)
 					host.apply_fps_cap()
 				3: host.set_render_scale(clampf(snappedf(p.scale + dir * 0.05, 0.05), 0.50, 1.0))
-				4: host.set_volume(snappedf(p.volume + dir * 0.05, 0.05))
-				5: p.music = not p.music
+				4:
+					if host.traffic.density > 0.001:
+						last_density = host.traffic.density
+						host.traffic.set_density(0.0)
+					else:
+						host.traffic.set_density(maxf(0.15, last_density))
+						host.traffic.seed_around()
+					p.density = host.traffic.density
+				5:
+					var nd: float = clampf(snappedf(host.traffic.density + dir * 0.05, 0.05), 0.0, 1.0)
+					host.traffic.set_density(nd)
+					if nd > 0.001: last_density = nd
+					p.density = nd
 				6: confirm()
+		7:
+			match i:
+				0: host.set_muted(not bool(p.muted))
+				1: host.set_volume(snappedf(float(p.volume) + dir * 0.05, 0.05))
+				2: p.motor_vol = clampf(snappedf(float(p.motor_vol) + dir * 0.05, 0.05), 0.0, 1.0)
+				3: p.sfx_vol = clampf(snappedf(float(p.sfx_vol) + dir * 0.05, 0.05), 0.0, 1.0)
+				4: p.music = not p.music
+				5: p.music_vol = clampf(snappedf(float(p.music_vol) + dir * 0.05, 0.05), 0.0, 1.0)
 		6:
 			match i:
 				0: p.steer_mode = posmod(int(p.steer_mode) + dir, 3)
@@ -207,6 +233,10 @@ func draw() -> void :
 		h.txt(53, 610, "Рекомендуется для дрифта", 19, Sheet.LIME, Sheet.BLACK, 600)
 		h.txt(53, 647, "Отключите ESC и TCS, оставьте помощь рулём.", 17, Sheet.PALE, Sheet.BOLD, 600)
 		h.txt(53, 682, "На механике передачи меняются клавишами Q и E.", 17, Sheet.PALE, Sheet.BOLD, 600)
+	elif mode == 7:
+		h.txt(51, 679, "Мастер: %s · %d%%   |   Мотор: %d%%   |   Эффекты: %d%%" % ["ВЫКЛ" if bool(host.profile.prefs.muted) else "ВКЛ", roundi(float(host.profile.prefs.volume) * 100.0), roundi(float(host.profile.prefs.motor_vol) * 100.0), roundi(float(host.profile.prefs.sfx_vol) * 100.0)], 17, Sheet.AQUA, Sheet.BLACK, 622)
+		h.txt(51, 725, "Настройки звука сохраняются автоматически.", 17, Sheet.PALE, Sheet.BOLD, 622)
+		h.txt(51, 759, "Автор игры: Cryptopiy — https://www.youtube.com/@cryptopiy_", 16, Sheet.ASH, Sheet.BOLD, 622)
 	elif mode == 6:
 		h.txt(51, 725, "Нажмите «Редактор кнопок», чтобы перетащить элементы пальцем.", 17, Sheet.PALE, Sheet.BOLD, 622)
 		h.txt(51, 759, "Автор игры: Cryptopiy — https://www.youtube.com/@cryptopiy_", 16, Sheet.ASH, Sheet.BOLD, 622)

@@ -1,0 +1,265 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish APK to GitHub Releases'
+        type: boolean
+        default: true
+      version_tag:
+        description: 'Release tag (e.g. v1.2.0)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk/* /opt/ghc /usr/local/share/boost || true
+          df -h .
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK build-tools 36.0.0
+        run: |
+          echo "ANDROID_SDK=$ANDROID_HOME" >> "$GITHUB_ENV"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Cache Godot 4.7.2 & GDRE Tools
+        id: cache-tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/linefall-ci-tools
+            ~/.local/share/godot/export_templates/4.7.2.stable
+          key: godot-4.7.2-gdre-2.7.4-android
+
+      - name: Download Godot 4.7.2, Android templates & GDRE Tools
+        if: steps.cache-tools.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/linefall-ci-tools/godot ~/.cache/linefall-ci-tools/gdre ~/.local/share/godot/export_templates/4.7.2.stable
+          curl -sSL --fail -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d ~/.cache/linefall-ci-tools/godot
+          chmod +x ~/.cache/linefall-ci-tools/godot/Godot_v4.7.2-stable_linux.x86_64
+          rm -f /tmp/godot.zip
+
+          curl -sSL --fail -o /tmp/gdre.zip "https://github.com/GDRETools/gdsdecomp/releases/download/v2.7.4/GDRE_tools-v2.7.4-linux.zip"
+          unzip -q -o /tmp/gdre.zip -d ~/.cache/linefall-ci-tools/gdre
+          chmod +x ~/.cache/linefall-ci-tools/gdre/gdre_tools.x86_64
+          rm -f /tmp/gdre.zip
+
+          python3 - << 'PY'
+          import os, struct, urllib.request, zipfile, zlib
+
+          out_dir = os.path.expanduser('~/.local/share/godot/export_templates/4.7.2.stable')
+          url = 'https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz'
+
+          class RangeFile:
+              def __init__(self, u):
+                  with urllib.request.urlopen(urllib.request.Request(u, method='HEAD')) as r:
+                      self.final_url = r.url
+                      self.size = int(r.headers['Content-Length'])
+                  self.pos = 0
+              def seek(self, off, whence=0):
+                  self.pos = off if whence == 0 else (self.pos + off if whence == 1 else self.size + off)
+                  return self.pos
+              def tell(self): return self.pos
+              def seekable(self): return True
+              def read(self, n=-1):
+                  end = self.size - 1 if n == -1 else min(self.size - 1, self.pos + n - 1)
+                  if self.pos > end: return b''
+                  with urllib.request.urlopen(urllib.request.Request(self.final_url, headers={'Range': f'bytes={self.pos}-{end}'})) as r:
+                      d = r.read()
+                  self.pos += len(d)
+                  return d
+
+          def extract(rf, info, dest):
+              rf.seek(info.header_offset)
+              hdr = rf.read(30)
+              sig, _, _, _, _, _, _, _, _, flen, elen = struct.unpack('<IHHHHHIIIHH', hdr)
+              assert sig == 0x04034b50
+              start = info.header_offset + 30 + flen + elen
+              end = start + info.compress_size - 1
+              req = urllib.request.Request(rf.final_url, headers={'Range': f'bytes={start}-{end}'})
+              dec = zlib.decompressobj(-zlib.MAX_WBITS) if info.compress_type == 8 else None
+              crc = 0
+              written = 0
+              with urllib.request.urlopen(req) as r, open(dest, 'wb') as f:
+                  while True:
+                      chunk = r.read(1024 * 1024)
+                      if not chunk: break
+                      out = dec.decompress(chunk) if dec else chunk
+                      if out:
+                          f.write(out)
+                          crc = zlib.crc32(out, crc)
+                          written += len(out)
+                  if dec:
+                      out = dec.flush()
+                      if out:
+                          f.write(out)
+                          crc = zlib.crc32(out, crc)
+                          written += len(out)
+              assert (crc & 0xffffffff) == info.CRC
+              assert written == info.file_size
+              print(f'Extracted {dest} ({written} bytes)')
+
+          rf = RangeFile(url)
+          with zipfile.ZipFile(rf) as z:
+              for name in ['templates/android_debug.apk', 'templates/android_release.apk', 'templates/version.txt']:
+                  extract(rf, z.getinfo(name), os.path.join(out_dir, os.path.basename(name)))
+          PY
+
+      - name: Fetch and merge upstream Linefall binary assets
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/_ci_win" "$GITHUB_WORKSPACE/_ci_rec"
+          curl -sSL --fail -o "$GITHUB_WORKSPACE/_ci_win/linefall.zip" \
+            "https://github.com/Cryptopiy/GPT-6.3-ASTRA-Effort-Test/releases/download/v1.0/Persistent-Linefall-Win64.zip"
+          echo "bd0614f026996e33cc9992737ee29db70142b7cd19db02298b2e456016b0ff3a  $GITHUB_WORKSPACE/_ci_win/linefall.zip" | sha256sum -c -
+          unzip -q -o "$GITHUB_WORKSPACE/_ci_win/linefall.zip" "Persistent/Linefall.exe" -d "$GITHUB_WORKSPACE/_ci_win"
+          rm -f "$GITHUB_WORKSPACE/_ci_win/linefall.zip"
+
+          ~/.cache/linefall-ci-tools/gdre/gdre_tools.x86_64 --headless \
+            --recover="$GITHUB_WORKSPACE/_ci_win/Persistent/Linefall.exe" \
+            --output="$GITHUB_WORKSPACE/_ci_rec" > /dev/null
+          rm -rf "$GITHUB_WORKSPACE/_ci_win"
+
+          # Copy ONLY missing upstream binary assets without overwriting repo files
+          python3 - << 'PY'
+          import os, shutil
+          src_root = os.path.join(os.environ['GITHUB_WORKSPACE'], '_ci_rec')
+          dst_root = os.path.join(os.environ['GITHUB_WORKSPACE'], 'linefall_android')
+          copied = 0
+          for root, _, files in os.walk(src_root):
+              rel = os.path.relpath(root, src_root)
+              if rel.startswith('.godot') or rel.startswith('.autoconverted') or rel.startswith('native'):
+                  continue
+              for fn in files:
+                  if fn.endswith(('.gd', '.gdc', '.gdshader', '.gdshaderinc', '.tres', '.import', '.gdextension', '.godot', '.cfg', '.log')):
+                      continue
+                  s = os.path.join(root, fn)
+                  d = os.path.join(dst_root, rel, fn)
+                  if not os.path.exists(d):
+                      os.makedirs(os.path.dirname(d), exist_ok=True)
+                      shutil.copy2(s, d)
+                      copied += 1
+          print(f'Merged {copied} upstream binary assets')
+          PY
+          rm -rf "$GITHUB_WORKSPACE/_ci_rec"
+
+      - name: Prepare signing keystore & export_presets.cfg
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          KS_PATH="$GITHUB_WORKSPACE/_ci.keystore"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_ALIAS" ] && [ -n "$KEYSTORE_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            ALIAS="$KEYSTORE_ALIAS"
+            PASS="$KEYSTORE_PASS"
+            echo "Using repository signing keystore"
+          else
+            ALIAS="linefall"
+            PASS="linefall_ci_temp"
+            keytool -genkeypair -noprompt -keystore "$KS_PATH" -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=Linefall CI Build, O=Community, C=RU"
+            echo "No signing secret found; generated temporary keystore"
+          fi
+          export KS_PATH ALIAS PASS
+          python3 - << 'PY'
+          import os
+          src = 'linefall_android/export_presets.cfg.example'
+          dst = 'linefall_android/export_presets.cfg'
+          txt = open(src, encoding='utf-8').read()
+          ks = os.environ['KS_PATH']
+          al = os.environ['ALIAS']
+          pw = os.environ['PASS']
+          repl = {
+              'keystore/debug=""': f'keystore/debug="{ks}"',
+              'keystore/debug_user=""': f'keystore/debug_user="{al}"',
+              'keystore/debug_password=""': f'keystore/debug_password="{pw}"',
+              'keystore/release=""': f'keystore/release="{ks}"',
+              'keystore/release_user=""': f'keystore/release_user="{al}"',
+              'keystore/release_password=""': f'keystore/release_password="{pw}"',
+          }
+          for k, v in repl.items():
+              txt = txt.replace(k, v)
+          open(dst, 'w', encoding='utf-8').write(txt)
+          PY
+
+          mkdir -p ~/.config/godot
+          cat << EOF > ~/.config/godot/editor_settings-4.7.tres
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$KS_PATH"
+          export/android/debug_keystore_user = "$ALIAS"
+          export/android/debug_keystore_pass = "$PASS"
+          EOF
+
+      - name: Import project assets & build signed APK
+        run: |
+          GODOT="$HOME/.cache/linefall-ci-tools/godot/Godot_v4.7.2-stable_linux.x86_64"
+          cd linefall_android
+          "$GODOT" --headless --editor --quit
+          "$GODOT" --headless --export-release "Android" "$GITHUB_WORKSPACE/Linefall-Persistent-Android.apk"
+
+      - name: Verify APK signature & 16KB page alignment
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          APK="$GITHUB_WORKSPACE/Linefall-Persistent-Android.apk"
+          "$BT/apksigner" verify "$APK"
+          "$BT/zipalign" -c -P 16 4 "$APK"
+          ls -lh "$APK"
+          sha256sum "$APK" | tee "$GITHUB_WORKSPACE/SHA256SUMS.txt"
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f "$GITHUB_WORKSPACE/_ci.keystore"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Linefall-Persistent-Android
+          path: |
+            Linefall-Persistent-Android.apk
+            SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version_tag != '' && inputs.version_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.2.0') }}
+          name: Linefall Persistent Android ${{ inputs.version_tag != '' && inputs.version_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.2.0') }}
+          body: |
+            Автосборка через GitHub Actions (arm64-v8a + x86_64, 16 КБ выравнивание, Vulkan Mobile / GLES3 fallback).
+            Включает регулировку звука (общий, mute, двигатель, эффекты, радио), переключатель и плотность трафика в «Параметрах», оптимизацию нагрева, редактор тач-управления, нитро, авто-охлаждение и гиперкар VEKTOR (X 950).
+
+            Оригинал и авторство: Cryptopiy — https://www.youtube.com/@cryptopiy_
+          files: |
+            Linefall-Persistent-Android.apk
+            SHA256SUMS.txt

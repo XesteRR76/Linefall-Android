@@ -210,8 +210,13 @@ func set_render_scale(v: float) -> void :
 
 func set_volume(v: float) -> void :
 	profile.prefs.volume = clampf(v, 0.0, 1.0)
-	AudioServer.set_bus_mute(0, v <= 0.001)
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, v)))
+	var mute_now: bool = bool(profile.prefs.get("muted", false)) or profile.prefs.volume <= 0.001
+	AudioServer.set_bus_mute(0, mute_now)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, profile.prefs.volume)))
+
+func set_muted(b: bool) -> void :
+	profile.prefs.muted = b
+	set_volume(float(profile.prefs.volume))
 
 func set_fullscreen(b: bool) -> void :
 	if OS.has_feature("mobile"):

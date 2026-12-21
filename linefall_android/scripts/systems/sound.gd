@@ -184,7 +184,9 @@ func one(id: String, power: = 0.4, pitch: = 1.0, outside: = false) -> void :
 	index = (index + 1) % stings.size()
 	p.stream = clips[id]
 	p.bus = CABIN if outside else &"Master"
-	p.volume_linear = power
+	var is_ui: bool = id in ["tick", "focus", "select", "back", "click"]
+	var sfx_k: float = 1.0 if is_ui else float(host.profile.prefs.get("sfx_vol", 1.0))
+	p.volume_linear = power * sfx_k
 	p.pitch_scale = pitch
 	p.play()
 	emission_counts[id] = int(emission_counts.get(id, 0)) + 1
@@ -282,16 +284,18 @@ func mix_powertrain(dt: float, run: float) -> void :
 	var gain: = sound * (1.0 - off * 0.714) * (0.271 + 0.172 * load + 0.067 * normal)
 	if inside: gain *= 0.768
 	var ratio: = actual_rpm
-	motors[0].set_goal(sqrt(low) * gain, ratio / PITCH[0])
-	motors[1].set_goal(sqrt(maxf(mid, 0.0)) * gain, ratio / PITCH[1])
-	motors[2].set_goal(sqrt(high) * gain, ratio / PITCH[2])
-	motors[3].set_goal(sound * off * 0.341, ratio / PITCH[3])
-	voices.compressor.set_goal(sound * 0.138 * pow(air_pressure, 1.25), 0.47 + 0.822 * normal)
-	voices.gear.set_goal(sound * (0.026 + (0.051 if inside else 0.023)) * normal, 0.621 + normal * 0.742)
-	voices.reverse.set_goal(sound * minf(car.speed * 0.026, 0.271) if car.gear < 0 else 0.0, 0.553 + minf(1.383, car.speed * 0.137))
-	voices.rattle.set_goal(sound * smoothstep(0.283, 0.876, car.damage) * 0.243, 0.769 + 0.351 * normal)
-	voices.burn.set_goal(run * smoothstep(0.643, 0.998, car.damage) * 0.241, 0.81)
-	voices.horn.set_goal(0.584 if sound > 0.8 and Input.is_action_pressed("beep") else 0.0, 0.817 + car.spec.timbre * 0.204)
+	var mv: float = float(host.profile.prefs.get("motor_vol", 1.0))
+	var sv: float = float(host.profile.prefs.get("sfx_vol", 1.0))
+	motors[0].set_goal(sqrt(low) * gain * mv, ratio / PITCH[0])
+	motors[1].set_goal(sqrt(maxf(mid, 0.0)) * gain * mv, ratio / PITCH[1])
+	motors[2].set_goal(sqrt(high) * gain * mv, ratio / PITCH[2])
+	motors[3].set_goal(sound * off * 0.341 * mv, ratio / PITCH[3])
+	voices.compressor.set_goal(sound * 0.138 * pow(air_pressure, 1.25) * mv, 0.47 + 0.822 * normal)
+	voices.gear.set_goal(sound * (0.026 + (0.051 if inside else 0.023)) * normal * mv, 0.621 + normal * 0.742)
+	voices.reverse.set_goal((sound * minf(car.speed * 0.026, 0.271) if car.gear < 0 else 0.0) * mv, 0.553 + minf(1.383, car.speed * 0.137))
+	voices.rattle.set_goal(sound * smoothstep(0.283, 0.876, car.damage) * 0.243 * mv, 0.769 + 0.351 * normal)
+	voices.burn.set_goal(run * smoothstep(0.643, 0.998, car.damage) * 0.241 * sv, 0.81)
+	voices.horn.set_goal((0.584 if sound > 0.8 and Input.is_action_pressed("beep") else 0.0) * sv, 0.817 + car.spec.timbre * 0.204)
 
 func mix_world(dt: float, run: float, menu: bool) -> void :
 	var sky: Climate = host.weather
@@ -313,12 +317,14 @@ func mix_world(dt: float, run: float, menu: bool) -> void :
 	var target_filter: = 3211.0 if inside else 16664.0
 	if chamber > 0.47: target_filter *= 0.65
 	shade.cutoff_hz = lerpf(shade.cutoff_hz, target_filter, 1.0 - exp( - dt * 12.1))
+	var sv: float = float(host.profile.prefs.get("sfx_vol", 1.0))
+	var rvol: float = float(host.profile.prefs.get("music_vol", 0.8))
 	for i in 4:
 		var factor: = 0.121 if i == 3 else 0.097
-		beds[i].set_goal(field * factor * (1.0 - night * 0.8) if i == host.region else 0.0)
-	beds[4].set_goal(night * field * 0.078)
-	voices.rain.set_goal(weather_gain * rain * (0.226 + speed * 0.052), 0.941 + speed * 0.113)
-	voices.rush.set_goal(run * speed * (0.083 if inside else 0.253) + gust * weather_gain * (0.37 if inside else 1.0), 0.604 + speed * 0.538)
+		beds[i].set_goal(field * factor * (1.0 - night * 0.8) * sv if i == host.region else 0.0)
+	beds[4].set_goal(night * field * 0.078 * sv)
+	voices.rain.set_goal(weather_gain * rain * (0.226 + speed * 0.052) * sv, 0.941 + speed * 0.113)
+	voices.rush.set_goal((run * speed * (0.083 if inside else 0.253) + gust * weather_gain * (0.37 if inside else 1.0)) * sv, 0.604 + speed * 0.538)
 	var v: = clampf(driver.speed * 0.039, 0.0, 1.0)
 	var spin: = clampf((driver.slip - 0.047) * 1.144, 0.0, 1.0)
 	var touch: = run * clampf(driver.contacts / 3.0, 0.0, 1.0)
@@ -327,10 +333,10 @@ func mix_world(dt: float, run: float, menu: bool) -> void :
 	var wheel: = touch * (0.142 + 0.154 * speed) * sqrt(v)
 	for i in roads.size():
 		var gain: float = [0.636, 0.743, 1.186, 1.279, 0.941, 0.967, 0.911][i]
-		roads[i].set_goal(wheel * gain if path == i else 0.0, clampf(0.567 + 0.991 * speed, 0.551, 1.693))
-	voices.skid.set_goal(touch * spin * (0.063 if loose else 0.384) * smoothstep(0.63, 3.141, driver.speed), 0.841 + 0.159 * v + 0.074 * sin(time * 17.471) + 0.039 * spin)
-	voices.grind.set_goal(touch * spin * 0.296 if loose else 0.0, 0.708 + 0.417 * v)
-	voices.spray.set_goal(touch * v * sky.water * 0.199, 0.801 + speed * 0.273)
+		roads[i].set_goal(wheel * gain * sv if path == i else 0.0, clampf(0.567 + 0.991 * speed, 0.551, 1.693))
+	voices.skid.set_goal(touch * spin * (0.063 if loose else 0.384) * smoothstep(0.63, 3.141, driver.speed) * sv, 0.841 + 0.159 * v + 0.074 * sin(time * 17.471) + 0.039 * spin)
+	voices.grind.set_goal((touch * spin * 0.296 if loose else 0.0) * sv, 0.708 + 0.417 * v)
+	voices.spray.set_goal(touch * v * sky.water * 0.199 * sv, 0.801 + speed * 0.273)
 	var stage: Vector3 = host.places.amp.origin
 	var gain: = 0.0
 	if host.profile.prefs.music:
@@ -339,7 +345,7 @@ func mix_world(dt: float, run: float, menu: bool) -> void :
 		gain = 0.167
 	else:
 		gain = weather_gain * 0.239 * (1.0 - smoothstep(17.0, 97.0, pos.distance_to(stage)))
-	voices.broadcast.set_goal(gain)
+	voices.broadcast.set_goal(gain * rvol)
 
 func _process(delta: float) -> void :
 	if not host or not host.loaded or not is_instance_valid(driver): return
