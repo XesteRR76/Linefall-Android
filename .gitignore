@@ -23,3 +23,6 @@ linefall_android/art/destinations.png
 linefall_android/assets/imported/
 linefall_android/audio/
 linefall_android/native/press/*.dll
+
+# Unrelated workspace project
+noctis-firefox/
