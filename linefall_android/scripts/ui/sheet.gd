@@ -202,16 +202,31 @@ func option(x: float, y: float, w: float, index: int, title: String, detail: Str
 	var bg: = LIME if selected else (Color("2d4857") if over else Color("172f40ed"))
 	cut(x, y, w, h - 4, bg, 8.0)
 	var sy: = y + h * 0.5 - 3.0
-	txt(x + 22, sy, title, 20, DEEP if selected else FG, BOLD, w * (0.89 if detail.is_empty() else 0.57))
+	var is_touch: bool = is_instance_valid(host) and host.touch_ui
+	txt(x + 22, sy, title, 20, DEEP if selected else FG, BOLD, w * (0.89 if detail.is_empty() else (0.48 if is_touch else 0.57)))
 	if not detail.is_empty():
-		txt(x + w * 0.596, sy, detail, 19, DEEP if selected else ICE, BLACK, w * 0.404 - 36, RIGHT)
-		if selected:
-			for j in 2:
-				var center: = Vector2(x + w * (0.621 if j == 0 else 1.0) - (20.0 if j == 1 else 18.0), sy)
-				var tip: = center + Vector2(4.0 if j == 1 else -4.0, 0)
-				line(center + Vector2(0, -5), tip, INK, 2.0)
-				line(tip, center + Vector2(0, 5), INK, 2.0)
-				hot(Rect2(center.x - 18, y, 36, h - 4), "adjust", index, j * 2 - 1)
+		if is_touch:
+			var bx_r: = x + w - 58.0
+			var bx_l: = x + w * 0.50
+			var val_w: = bx_r - (bx_l + 54.0) - 6.0
+			var pill_bg: = Color(INK, 0.22) if selected else Color("28485c")
+			var pill_fg: = INK if selected else FG
+			rounded(bx_l, y + 3, 52, h - 10, pill_bg, 7.0)
+			txt(bx_l, sy, "−", 26, pill_fg, BLACK, 52, CENTER)
+			hot(Rect2(bx_l - 4, y, 60, h - 4), "adjust", index, -1)
+			txt(bx_l + 56, sy, detail, 18, DEEP if selected else ICE, BLACK, maxf(40.0, val_w), CENTER)
+			rounded(bx_r, y + 3, 52, h - 10, pill_bg, 7.0)
+			txt(bx_r, sy, "+", 24, pill_fg, BLACK, 52, CENTER)
+			hot(Rect2(bx_r - 4, y, 60, h - 4), "adjust", index, 1)
+		else:
+			txt(x + w * 0.596, sy, detail, 19, DEEP if selected else ICE, BLACK, w * 0.404 - 36, RIGHT)
+			if selected:
+				for j in 2:
+					var center: = Vector2(x + w * (0.621 if j == 0 else 1.0) - (20.0 if j == 1 else 18.0), sy)
+					var tip: = center + Vector2(4.0 if j == 1 else -4.0, 0)
+					line(center + Vector2(0, -5), tip, INK, 2.0)
+					line(tip, center + Vector2(0, 5), INK, 2.0)
+					hot(Rect2(center.x - 18, y, 36, h - 4), "adjust", index, j * 2 - 1)
 
 func footer(actions: Array) -> void :
 	fill( - margin.x / unit, 828, size.x / unit, 72 + margin.y / unit, Color("081726ed"))

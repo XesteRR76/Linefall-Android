@@ -65,7 +65,7 @@ func update() -> void :
 		7:
 			list = [["Звук игры", "Выкл" if bool(p.muted) else "Вкл"], ["Общая громкость", "%d%%" % roundi(float(p.volume) * 100.0)], ["Двигатель", "%d%%" % roundi(float(p.motor_vol) * 100.0)], ["Эффекты и среда", "%d%%" % roundi(float(p.sfx_vol) * 100.0)], ["Радио SIGNAL 93.6", h.bool_text(p.music)], ["Громкость радио", "%d%%" % roundi(float(p.music_vol) * 100.0)]]
 		6:
-			list = [["Тип руля", STEER_MODES[int(p.steer_mode)]], ["Пресет раскладки", PRESETS[int(p.layout_preset)]], ["Размер кнопок", "%d%%" % roundi(float(p.btn_scale) * 100.0)], ["Прозрачность", "%d%%" % roundi(float(p.btn_opacity) * 100.0)], ["Чувств. руля", "%.1f×" % float(p.steer_sens)], ["Зеркально (левша)", h.bool_text(p.swap_sides)], ["Виброотклик", h.bool_text(p.haptics)], ["Автогаз (круиз)", h.bool_text(p.auto_gas)], ["Редактор кнопок", "Открыть"]]
+			list = [["Редактор кнопок (HUD)", "Открыть"], ["Тип руля", STEER_MODES[int(p.steer_mode)]], ["Пресет раскладки", PRESETS[int(p.layout_preset)]], ["Общий размер", "%d%%" % roundi(float(p.btn_scale) * 100.0)], ["Общая прозрачность", "%d%%" % roundi(float(p.btn_opacity) * 100.0)], ["Чувств. руля", "%.1f×" % float(p.steer_sens)], ["Зеркально (левша)", h.bool_text(p.swap_sides)], ["Виброотклик", h.bool_text(p.haptics)], ["Автогаз (круиз)", h.bool_text(p.auto_gas)]]
 
 func select(n: int) -> void :
 	h.cursor = posmod(n, list.size())
@@ -164,17 +164,19 @@ func adjust(dir: int) -> void :
 				5: p.music_vol = clampf(snappedf(float(p.music_vol) + dir * 0.05, 0.05), 0.0, 1.0)
 		6:
 			match i:
-				0: p.steer_mode = posmod(int(p.steer_mode) + dir, 3)
-				1:
+				0: confirm()
+				1: p.steer_mode = posmod(int(p.steer_mode) + dir, 3)
+				2:
 					p.layout_preset = posmod(int(p.layout_preset) + dir, 4)
-					if int(p.layout_preset) != 3: p.custom_pos = {}
-				2: p.btn_scale = clampf(snappedf(float(p.btn_scale) + dir * 0.05, 0.05), 0.70, 1.40)
-				3: p.btn_opacity = clampf(snappedf(float(p.btn_opacity) + dir * 0.05, 0.05), 0.30, 1.0)
-				4: p.steer_sens = clampf(snappedf(float(p.steer_sens) + dir * 0.1, 0.1), 0.50, 2.0)
-				5: p.swap_sides = not p.swap_sides
-				6: p.haptics = not p.haptics
-				7: p.auto_gas = not p.auto_gas
-				8: confirm()
+					if int(p.layout_preset) != 3:
+						p.custom_pos = {}
+						p.custom_layout = {}
+				3: p.btn_scale = clampf(snappedf(float(p.btn_scale) + dir * 0.05, 0.05), 0.70, 1.40)
+				4: p.btn_opacity = clampf(snappedf(float(p.btn_opacity) + dir * 0.05, 0.05), 0.30, 1.0)
+				5: p.steer_sens = clampf(snappedf(float(p.steer_sens) + dir * 0.1, 0.1), 0.50, 2.0)
+				6: p.swap_sides = not p.swap_sides
+				7: p.haptics = not p.haptics
+				8: p.auto_gas = not p.auto_gas
 	update()
 
 func confirm() -> void :
@@ -194,7 +196,7 @@ func confirm() -> void :
 		h.call("change", "drive")
 	elif mode == 5 and i == 6:
 		h.hint("Профиль сохранён" if host.save_game() else "Сохранение недоступно")
-	elif mode == 6 and i == 8:
+	elif mode == 6 and i == 0:
 		if is_instance_valid(host.touch_pad):
 			host.touch_pad.start_editor()
 		else:

@@ -2,8 +2,8 @@ extends "res://scripts/ui/instruments.gd"
 
 const Console = preload("res://scripts/ui/commands.gd")
 const Garage = preload("res://scripts/ui/workshop.gd")
-const PAUSE_ITEMS: = ["Продолжить", "Гараж", "Карта и заезды", "Фоторежим", "Параметры", "Тестовое меню", "Управление", "Сохранить", "Выйти из игры"]
-const PAUSE_MODES: = ["drive", "garage", "map", "photo", "settings", "debug", "help", "save", "exit"]
+const PAUSE_ITEMS: = ["Продолжить", "Гараж", "Карта и заезды", "Фоторежим", "Параметры", "Настроить HUD", "Тестовое меню", "Управление", "Сохранить", "Выйти из игры"]
+const PAUSE_MODES: = ["drive", "garage", "map", "photo", "settings", "hud_edit", "debug", "help", "save", "exit"]
 const SHORTCUTS: Dictionary = {"open_garage": "garage", "open_debug": "debug", "open_map": "map", "open_photo": "photo", "menu_help": "help"}
 var console: = Console.new()
 var workshop: = Garage.new()
@@ -230,6 +230,9 @@ func confirm() -> void :
 		"pause":
 			match PAUSE_MODES[cursor]:
 				"save": hint("Профиль сохранён" if host.save_game() else "Сохранение недоступно")
+				"hud_edit":
+					if is_instance_valid(host.touch_pad): host.touch_pad.start_editor()
+					else: hint("Редактор доступен в тач-режиме")
 				_: change(PAUSE_MODES[cursor])
 		"exit":
 			if cursor == 0: change("pause")
@@ -298,7 +301,7 @@ func pause_screen() -> void :
 		return
 	fill( - margin.x / unit, - margin.y / unit, 586 + margin.x / unit, 900.0 + margin.y * 2.0 / unit, Color("061422df"))
 	header("ПАУЗА", "ДОЛИНА ВЕТРОВ")
-	for j in PAUSE_ITEMS.size(): option(50, 211 + j * 59.0, 486, j, PAUSE_ITEMS[j], "", 56)
+	for j in PAUSE_ITEMS.size(): option(50, 206 + j * 54.0, 486, j, PAUSE_ITEMS[j], "", 51)
 	if retry_available():
 		var reset_key: = "Y" if has_pad else "T"
 		var cancel_key: = "X" if has_pad else "BACKSPACE"

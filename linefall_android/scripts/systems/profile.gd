@@ -7,7 +7,7 @@ var location: = Vector3.ZERO
 var heading: = Vector3.FORWARD
 var configs: Array[Dictionary] = []
 var assists: Dictionary = Catalog.ASSISTS.duplicate()
-var prefs: Dictionary = {"imperial": false, "show_fps": OS.has_feature("mobile"), "telemetry": false, "speed": true, "density": 0.30 if OS.has_feature("mobile") else 0.626, "volume": 0.79, "muted": false, "motor_vol": 1.0, "sfx_vol": 1.0, "music_vol": 0.8, "quality": 0 if OS.has_feature("mobile") else 1, "weather": 0, "hour": 16.22, "cycle": true, "dynamic": true, "camera": 0, "lights": 0, "music": false, "shake": true, "slow_crash": true, "fullscreen": false, "scale": 0.72 if OS.has_feature("mobile") else 1.0, "fps_cap": 45 if OS.has_feature("mobile") else 0, "auto_cool": OS.has_feature("mobile"), "steer_mode": 0, "btn_scale": 1.0, "btn_opacity": 0.85, "steer_sens": 1.0, "swap_sides": false, "haptics": OS.has_feature("mobile"), "auto_gas": false, "layout_preset": 0, "custom_pos": {}}
+var prefs: Dictionary = {"imperial": false, "show_fps": OS.has_feature("mobile"), "telemetry": false, "speed": true, "density": 0.30 if OS.has_feature("mobile") else 0.626, "volume": 0.79, "muted": false, "motor_vol": 1.0, "sfx_vol": 1.0, "music_vol": 0.8, "quality": 0 if OS.has_feature("mobile") else 1, "weather": 0, "hour": 16.22, "cycle": true, "dynamic": true, "camera": 0, "lights": 0, "music": false, "shake": true, "slow_crash": true, "fullscreen": false, "scale": 0.72 if OS.has_feature("mobile") else 1.0, "fps_cap": 45 if OS.has_feature("mobile") else 0, "auto_cool": OS.has_feature("mobile"), "steer_mode": 0, "btn_scale": 1.0, "btn_opacity": 0.85, "steer_sens": 1.0, "swap_sides": false, "haptics": OS.has_feature("mobile"), "auto_gas": false, "layout_preset": 0, "custom_pos": {}, "custom_layout": {}}
 var best: Dictionary = {}
 var collected: Dictionary = {}
 var purchased: Dictionary = {}
@@ -41,6 +41,8 @@ func initialize(use_file: = true) -> void :
 	merge_known(prefs, data.get("settings", {}))
 	if data.get("settings") is Dictionary and data.settings.get("custom_pos") is Dictionary:
 		prefs.custom_pos = data.settings.custom_pos.duplicate()
+	if data.get("settings") is Dictionary and data.settings.get("custom_layout") is Dictionary:
+		prefs.custom_layout = data.settings.custom_layout.duplicate(true)
 	prefs.quality = clampi(int(prefs.quality), 0, 2)
 	prefs.scale = clampf(prefs.scale, 0.50, 1.0)
 	prefs.fps_cap = int(prefs.fps_cap)

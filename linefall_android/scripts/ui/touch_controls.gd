@@ -2,8 +2,9 @@ class_name TouchControls
 extends Control
 
 const INK := Color("0b1b29")
-const GLASS := Color("081726b8")
-const GLASS_HOT := Color("16344ce0")
+const GLASS := Color("081726c4")
+const GLASS_HOT := Color("16344ce6")
+const PANEL_BG := Color("061422eb")
 const LIME := Color("e1ff50")
 const PEEL := Color("ff7546")
 const AQUA := Color("52e7e8")
@@ -12,10 +13,30 @@ const FG := Color("f6f9fc")
 const SLANT_FONT: Font = preload("res://art/fonts/OpenSans-ExtraBoldItalic.ttf")
 const BLACK_FONT: Font = preload("res://art/fonts/OpenSans-ExtraBold.ttf")
 
+const GROUP_TITLES: Dictionary = {
+	"steer": "РУЛЬ",
+	"gas": "ГАЗ",
+	"brake": "ТОРМОЗ",
+	"handbrake": "РУЧНИК",
+	"nitro": "НИТРО",
+	"rewind": "ПЕРЕМОТКА",
+	"pause": "ПАУЗА",
+	"tests": "ТЕСТ",
+	"cam": "КАМЕРА",
+	"fix": "РЕМОНТ",
+	"reset": "СБРОС",
+	"cruise": "АВТОГАЗ",
+	"lights": "СВЕТ",
+	"photo": "ФОТО",
+	"retry": "ПОВТОР",
+	"shift_dn": "ПЕРЕДАЧА −",
+	"shift_up": "ПЕРЕДАЧА +",
+}
+
 var host: Linefall
 var hud: Sheet
-var active_touches: Dictionary = {} # finger_id -> control_id
-var held_actions: Dictionary = {} # action_name -> ref_count
+var active_touches: Dictionary = {}
+var held_actions: Dictionary = {}
 var buttons: Array[Dictionary] = []
 var camera_finger: int = -1
 var steer_finger: int = -1
@@ -23,9 +44,21 @@ var steer_value: float = 0.0
 var slider_rect := Rect2()
 var steer_rect := Rect2()
 var gyro_zero: float = 0.0
+
+# Standoff 2-style HUD editor state
 var editing: bool = false
-var drag_group: String = ""
+var selected_group: String = "gas"
+var editor_drag_mode: String = "" # "", "move", "resize", "slider_size", "slider_alpha"
+var editor_pointer_id: int = -999
 var drag_offset := Vector2.ZERO
+var resize_start_pos := Vector2.ZERO
+var resize_start_scale: float = 1.0
+var _backup_layout: Dictionary = {}
+var _backup_preset: int = 0
+var _panel_rect := Rect2()
+var _panel_controls: Array[Dictionary] = []
+var _resize_handle := Rect2()
+
 var last_mode: String = ""
 var last_manual: bool = false
 var last_retry: bool = false
@@ -45,18 +78,29 @@ func setup(game: Linefall) -> void:
 
 func start_editor() -> void:
 	_release_all()
+	var p := _prefs()
+	_backup_layout = (p.get("custom_layout", {}) as Dictionary).duplicate(true) if p.get("custom_layout") is Dictionary else {}
+	_backup_preset = int(p.get("layout_preset", 0))
 	editing = true
+	selected_group = "gas"
+	editor_drag_mode = ""
+	editor_pointer_id = -999
 	if is_instance_valid(hud) and hud.mode != "drive":
 		hud.change("drive")
 	get_tree().paused = true
 	_rebuild_layout()
 
 func stop_editor(save_now: bool) -> void:
+	var p := _prefs()
+	if not save_now and not p.is_empty():
+		p["custom_layout"] = _backup_layout.duplicate(true)
+		p["layout_preset"] = _backup_preset
 	editing = false
-	drag_group = ""
+	editor_drag_mode = ""
+	editor_pointer_id = -999
 	if save_now and is_instance_valid(host):
 		host.save_game()
-		host.say("РАСКЛАДКА", "Сохранена")
+		host.say("HUD СОХРАНЁН", "Настройки кнопок применены")
 	get_tree().paused = false
 	_rebuild_layout()
 
@@ -74,7 +118,7 @@ func _prefs() -> Dictionary:
 func _pref_sig() -> String:
 	var p := _prefs()
 	if p.is_empty(): return ""
-	return "%d|%.2f|%.2f|%.2f|%s|%s|%d|%s" % [
+	return "%d|%.2f|%.2f|%.2f|%s|%s|%d|%s|%s" % [
 		int(p.get("steer_mode", 0)),
 		float(p.get("btn_scale", 1.0)),
 		float(p.get("btn_opacity", 0.85)),
@@ -83,35 +127,73 @@ func _pref_sig() -> String:
 		str(p.get("auto_gas", false)),
 		int(p.get("layout_preset", 0)),
 		str(editing),
+		selected_group,
 	]
-
-func _group_center(group: String, default_pos: Vector2) -> Vector2:
-	var p := _prefs()
-	var preset: int = int(p.get("layout_preset", 0))
-	if preset == 3:
-		var custom: Variant = p.get("custom_pos", {})
-		if custom is Dictionary and custom.has(group):
-			var arr: Variant = custom[group]
-			if arr is Array and arr.size() == 2:
-				return Vector2(clampf(float(arr[0]), 0.05, 0.95) * size.x, clampf(float(arr[1]), 0.12, 0.94) * size.y)
-	return default_pos
-
-func _set_group_center(group: String, pos: Vector2) -> void:
-	var p := _prefs()
-	if p.is_empty(): return
-	if not (p.get("custom_pos") is Dictionary):
-		p["custom_pos"] = {}
-	p["custom_pos"][group] = [clampf(pos.x / maxf(1.0, size.x), 0.06, 0.94), clampf(pos.y / maxf(1.0, size.y), 0.14, 0.93)]
-	p["layout_preset"] = 3
 
 func _preset_mult() -> float:
 	var preset: int = int(_prefs().get("layout_preset", 0))
-	if preset == 1: return 0.84 # Компакт
-	if preset == 2: return 1.15 # Широкий
+	if preset == 1: return 0.84
+	if preset == 2: return 1.15
 	return 1.0
+
+func _layout_dict() -> Dictionary:
+	var p := _prefs()
+	if not (p.get("custom_layout") is Dictionary):
+		p["custom_layout"] = {}
+	return p["custom_layout"]
+
+func _get_item_cfg(group: String, def_pos: Vector2) -> Dictionary:
+	var p := _prefs()
+	var base_sc: float = clampf(float(p.get("btn_scale", 1.0)), 0.70, 1.40) * _preset_mult()
+	var base_op: float = clampf(float(p.get("btn_opacity", 0.85)), 0.25, 1.0)
+	var pos := def_pos
+	var sc: float = base_sc
+	var op: float = base_op
+	var custom: Variant = p.get("custom_layout", {})
+	if custom is Dictionary and custom.has(group):
+		var arr: Variant = custom[group]
+		if arr is Array and arr.size() >= 2:
+			pos = Vector2(clampf(float(arr[0]), 0.04, 0.96) * size.x, clampf(float(arr[1]), 0.06, 0.94) * size.y)
+		if arr is Array and arr.size() >= 3:
+			sc = clampf(float(arr[2]), 0.50, 2.20)
+		if arr is Array and arr.size() >= 4:
+			op = clampf(float(arr[3]), 0.20, 1.0)
+	elif int(p.get("layout_preset", 0)) == 3:
+		var old: Variant = p.get("custom_pos", {})
+		if old is Dictionary and old.has(group):
+			var oarr: Variant = old[group]
+			if oarr is Array and oarr.size() == 2:
+				pos = Vector2(clampf(float(oarr[0]), 0.04, 0.96) * size.x, clampf(float(oarr[1]), 0.06, 0.94) * size.y)
+	return {"pos": pos, "scale": sc, "opacity": op}
+
+func _set_item_cfg(group: String, pos: Vector2, sc: float, op: float) -> void:
+	var p := _prefs()
+	if p.is_empty(): return
+	var d := _layout_dict()
+	d[group] = [
+		clampf(pos.x / maxf(1.0, size.x), 0.04, 0.96),
+		clampf(pos.y / maxf(1.0, size.y), 0.06, 0.94),
+		clampf(sc, 0.50, 2.20),
+		clampf(op, 0.20, 1.0),
+	]
+	p["layout_preset"] = 3
+
+func _ensure_selected_cfg() -> Dictionary:
+	for b: Dictionary in buttons:
+		if str(b.group) == selected_group:
+			return _get_item_cfg(selected_group, (b.def_pos as Vector2))
+	return _get_item_cfg(selected_group, size * 0.5)
+
+func _selected_def_pos() -> Vector2:
+	for b: Dictionary in buttons:
+		if str(b.group) == selected_group:
+			return b.def_pos as Vector2
+	return size * 0.5
 
 func _rebuild_layout() -> void:
 	buttons.clear()
+	_panel_controls.clear()
+	_resize_handle = Rect2()
 	_style_cache.clear()
 	var w: float = size.x
 	var h: float = size.y
@@ -119,10 +201,10 @@ func _rebuild_layout() -> void:
 		return
 	last_size = size
 	var p := _prefs()
-	var sc: float = clampf(float(p.get("btn_scale", 1.0)), 0.70, 1.40) * _preset_mult()
 	var steer_mode: int = int(p.get("steer_mode", 0))
 	var swap: bool = bool(p.get("swap_sides", false))
 	var auto_gas: bool = bool(p.get("auto_gas", false))
+	var base_sc: float = clampf(float(p.get("btn_scale", 1.0)), 0.70, 1.40) * _preset_mult()
 	last_sig = _pref_sig()
 	dp = clampf(h / 900.0, 0.55, 2.2)
 
@@ -130,126 +212,180 @@ func _rebuild_layout() -> void:
 	var mode: String = hud.mode if is_instance_valid(hud) else "drive"
 	last_mode = mode
 
-	if editing:
-		buttons.append(_btn("ed_save", Rect2(w * 0.5 - 210.0 * dp, m + 16.0 * dp, 195.0 * dp, 56.0 * dp), "СОХРАНИТЬ", "ed_save", LIME, true, false, ""))
-		buttons.append(_btn("ed_reset", Rect2(w * 0.5 + 15.0 * dp, m + 16.0 * dp, 195.0 * dp, 56.0 * dp), "СБРОС", "ed_reset", PEEL, false, false, ""))
-	elif mode == "console":
-		buttons.append(_btn("close_console", Rect2(w - m - 170.0 * dp, m, 170.0 * dp, 58.0 * dp), "ЗАКРЫТЬ", "tap_back", PEEL, false, false, ""))
+	if not editing and mode == "console":
+		buttons.append(_btn("close_console", Rect2(w - m - 170.0 * dp, m, 170.0 * dp, 58.0 * dp), "ЗАКРЫТЬ", "tap_back", PEEL, false, false, "", Vector2.ZERO, 1.0, 1.0))
 		queue_redraw()
 		return
-	elif mode == "photo":
+	if not editing and mode == "photo":
 		var bw: float = 130.0 * dp
 		var bh: float = 60.0 * dp
-		buttons.append(_btn("photo_back", Rect2(m, m, bw, bh), "НАЗАД", "tap_back", GLASS_HOT, false, false, ""))
-		buttons.append(_btn("photo_snap", Rect2(w - m - bw * 1.15, h - m - bh * 1.2, bw * 1.15, bh * 1.2), "СНИМОК", "tap_snap", LIME, true, false, ""))
-		buttons.append(_btn("photo_up", Rect2(w - m - 84.0 * dp, h - m - 230.0 * dp, 84.0 * dp, 64.0 * dp), "▲", "photo_up", GLASS_HOT, false, true, ""))
-		buttons.append(_btn("photo_down", Rect2(w - m - 84.0 * dp, h - m - 156.0 * dp, 84.0 * dp, 64.0 * dp), "▼", "photo_down", GLASS_HOT, false, true, ""))
+		buttons.append(_btn("photo_back", Rect2(m, m, bw, bh), "НАЗАД", "tap_back", GLASS_HOT, false, false, "", Vector2.ZERO, 1.0, 1.0))
+		buttons.append(_btn("photo_snap", Rect2(w - m - bw * 1.15, h - m - bh * 1.2, bw * 1.15, bh * 1.2), "СНИМОК", "tap_snap", LIME, true, false, "", Vector2.ZERO, 1.0, 1.0))
+		buttons.append(_btn("photo_up", Rect2(w - m - 84.0 * dp, h - m - 230.0 * dp, 84.0 * dp, 64.0 * dp), "▲", "photo_up", GLASS_HOT, false, true, "", Vector2.ZERO, 1.0, 1.0))
+		buttons.append(_btn("photo_down", Rect2(w - m - 84.0 * dp, h - m - 156.0 * dp, 84.0 * dp, 64.0 * dp), "▼", "photo_down", GLASS_HOT, false, true, "", Vector2.ZERO, 1.0, 1.0))
 		var pad: float = 92.0 * dp
 		var bx: float = m + 10.0 * dp
 		var by: float = h - m - pad * 2.0 - 14.0 * dp
-		buttons.append(_btn("p_fwd", Rect2(bx + pad, by, pad, pad), "▲", "gas", GLASS_HOT, false, true, ""))
-		buttons.append(_btn("p_back", Rect2(bx + pad, by + pad + 12.0 * dp, pad, pad), "▼", "stop_car", GLASS_HOT, false, true, ""))
-		buttons.append(_btn("p_left", Rect2(bx, by + pad + 12.0 * dp, pad, pad), "◀", "left_car", GLASS_HOT, false, true, ""))
-		buttons.append(_btn("p_right", Rect2(bx + pad * 2.0, by + pad + 12.0 * dp, pad, pad), "▶", "right_car", GLASS_HOT, false, true, ""))
+		buttons.append(_btn("p_fwd", Rect2(bx + pad, by, pad, pad), "▲", "gas", GLASS_HOT, false, true, "", Vector2.ZERO, 1.0, 1.0))
+		buttons.append(_btn("p_back", Rect2(bx + pad, by + pad + 12.0 * dp, pad, pad), "▼", "stop_car", GLASS_HOT, false, true, "", Vector2.ZERO, 1.0, 1.0))
+		buttons.append(_btn("p_left", Rect2(bx, by + pad + 12.0 * dp, pad, pad), "◀", "left_car", GLASS_HOT, false, true, "", Vector2.ZERO, 1.0, 1.0))
+		buttons.append(_btn("p_right", Rect2(bx + pad * 2.0, by + pad + 12.0 * dp, pad, pad), "▶", "right_car", GLASS_HOT, false, true, "", Vector2.ZERO, 1.0, 1.0))
 		queue_redraw()
 		return
-	elif mode != "drive" or not is_instance_valid(hud) or not hud.show_ui:
+	if not editing and (mode != "drive" or not is_instance_valid(hud) or not hud.show_ui):
 		queue_redraw()
 		return
 
-	var gap: float = 14.0 * dp * sc
-	var sw: float = 140.0 * dp * sc
-	var sh: float = 152.0 * dp * sc
-	var gw: float = 144.0 * dp * sc
-	var gh: float = 212.0 * dp * sc
-	var bw_p: float = 118.0 * dp * sc
-	var bh_p: float = 152.0 * dp * sc
+	var gap0: float = 14.0 * dp * base_sc
+	var def_steer_x: float = (w - m - 140.0 * dp * base_sc - gap0 * 0.5) if swap else (m + 140.0 * dp * base_sc + gap0 * 0.5)
+	var def_steer := Vector2(def_steer_x, h - m - 76.0 * dp * base_sc)
+	var def_gas_x: float = (m + 72.0 * dp * base_sc) if swap else (w - m - 72.0 * dp * base_sc)
+	var def_gas := Vector2(def_gas_x, h - m - 106.0 * dp * base_sc)
+	var def_brk_x: float = (m + 144.0 * dp * base_sc + gap0 + 59.0 * dp * base_sc) if swap else (w - m - 144.0 * dp * base_sc - gap0 - 59.0 * dp * base_sc)
+	var def_brk := Vector2(def_brk_x, h - m - 76.0 * dp * base_sc)
+	var def_hb := Vector2(def_brk_x, h - m - 152.0 * dp * base_sc - gap0 - 36.0 * dp * base_sc)
+	var def_nitro := Vector2(def_gas_x, h - m - 212.0 * dp * base_sc - gap0 - 36.0 * dp * base_sc)
+	var def_rw := Vector2(def_steer_x - (63.0 * dp * base_sc if not swap else -63.0 * dp * base_sc), h - m - 152.0 * dp * base_sc - gap0 - 28.0 * dp * base_sc)
 
-	# Default group anchors (mirror cleanly if swap_sides is true)
-	var def_steer_x: float = (w - m - sw - gap * 0.5) if swap else (m + sw + gap * 0.5)
-	var def_steer := Vector2(def_steer_x, h - m - sh * 0.5)
-	var def_gas_x: float = (m + gw * 0.5) if swap else (w - m - gw * 0.5)
-	var def_gas := Vector2(def_gas_x, h - m - gh * 0.5)
-	var def_brk_x: float = (m + gw + gap + bw_p * 0.5) if swap else (w - m - gw - gap - bw_p * 0.5)
-	var def_brk := Vector2(def_brk_x, h - m - bh_p * 0.5)
-	var def_hb := Vector2(def_brk_x, h - m - bh_p - gap - 36.0 * dp * sc)
-	var def_nitro := Vector2(def_gas_x, h - m - gh - gap - 36.0 * dp * sc)
-	var def_rw := Vector2(def_steer_x - (sw * 0.45 if not swap else -sw * 0.45), h - m - sh - gap - 28.0 * dp * sc)
-
-	var c_steer := _group_center("steer", def_steer)
-	var c_gas := _group_center("gas", def_gas)
-	var c_brk := _group_center("brake", def_brk)
-	var c_hb := _group_center("handbrake", def_hb)
-	var c_nitro := _group_center("nitro", def_nitro)
-	var c_rw := _group_center("rewind", def_rw)
-
-	# Steering group
+	# Steering group (per-button scale & opacity!)
+	var cs := _get_item_cfg("steer", def_steer)
+	var ssc: float = cs.scale
+	var sw: float = 140.0 * dp * ssc
+	var sh: float = 152.0 * dp * ssc
+	var sgap: float = 14.0 * dp * ssc
+	var sp: Vector2 = cs.pos
 	slider_rect = Rect2()
 	steer_rect = Rect2()
 	if steer_mode == 0 or editing:
-		var r_left := Rect2(c_steer.x - sw - gap * 0.5, c_steer.y - sh * 0.5, sw, sh)
-		var r_right := Rect2(c_steer.x + gap * 0.5, c_steer.y - sh * 0.5, sw, sh)
-		steer_rect = r_left.merge(r_right).grow(22.0 * dp)
-		var lbl_s: String = "РУЛЬ" if editing else "◀"
-		buttons.append(_btn("left", r_left, lbl_s, "left_car", FG, false, true, "steer"))
-		buttons.append(_btn("right", r_right, "▶", "right_car", FG, false, true, "steer"))
+		var r_left := Rect2(sp.x - sw - sgap * 0.5, sp.y - sh * 0.5, sw, sh)
+		var r_right := Rect2(sp.x + sgap * 0.5, sp.y - sh * 0.5, sw, sh)
+		steer_rect = r_left.merge(r_right).grow(20.0 * dp)
+		buttons.append(_btn("left", r_left, "РУЛЬ ◀" if editing else "◀", "left_car", FG, false, true, "steer", def_steer, ssc, cs.opacity))
+		buttons.append(_btn("right", r_right, "▶", "right_car", FG, false, true, "steer", def_steer, ssc, cs.opacity))
 	elif steer_mode == 1:
-		var bar_w: float = (sw * 2.0 + gap)
-		var bar_h: float = 112.0 * dp * sc
-		slider_rect = Rect2(c_steer.x - bar_w * 0.5, c_steer.y - bar_h * 0.5, bar_w, bar_h)
-		buttons.append(_btn("slider", slider_rect, "◀   РУЛЬ   ▶", "steer_slider", ICE, false, true, "steer"))
+		var bar_w: float = sw * 2.0 + sgap
+		var bar_h: float = 112.0 * dp * ssc
+		slider_rect = Rect2(sp.x - bar_w * 0.5, sp.y - bar_h * 0.5, bar_w, bar_h)
+		buttons.append(_btn("slider", slider_rect, "◀   РУЛЬ   ▶", "steer_slider", ICE, false, true, "steer", def_steer, ssc, cs.opacity))
 	else:
-		# Gyroscope mode: show compact calibrate button in steer slot
-		var gw_c: float = 156.0 * dp * sc
-		var gh_c: float = 56.0 * dp * sc
-		buttons.append(_btn("gyro_cal", Rect2(c_steer.x - gw_c * 0.5, c_steer.y - gh_c * 0.5, gw_c, gh_c), "КАЛИБР ГИРО", "tap_gyro_cal", AQUA, false, false, "steer"))
+		var gw_c: float = 156.0 * dp * ssc
+		var gh_c: float = 56.0 * dp * ssc
+		buttons.append(_btn("gyro_cal", Rect2(sp.x - gw_c * 0.5, sp.y - gh_c * 0.5, gw_c, gh_c), "КАЛИБР ГИРО", "tap_gyro_cal", AQUA, false, false, "steer", def_steer, ssc, cs.opacity))
 
-	# Rewind + manual shift buttons
-	var uw: float = 126.0 * dp * sc
-	var uh: float = 54.0 * dp * sc
-	buttons.append(_btn("rewind", Rect2(c_rw.x - uw * 0.5, c_rw.y - uh * 0.5, uw, uh), "« ПЕРЕМОТ", "rewind", ICE, false, true, "rewind"))
+	# Rewind
+	var crw := _get_item_cfg("rewind", def_rw)
+	var rw_w: float = 126.0 * dp * crw.scale
+	var rw_h: float = 54.0 * dp * crw.scale
+	buttons.append(_btn("rewind", Rect2(crw.pos.x - rw_w * 0.5, crw.pos.y - rw_h * 0.5, rw_w, rw_h), "« ПЕРЕМОТ", "rewind", ICE, false, true, "rewind", def_rw, crw.scale, crw.opacity))
+
+	# Manual shift buttons (independently draggable in editor!)
 	last_manual = is_instance_valid(host.profile) and not bool(host.profile.assists.auto)
-	if last_manual and not editing:
-		var sh_w: float = 78.0 * dp * sc
-		buttons.append(_btn("shift_dn", Rect2(c_rw.x + uw * 0.5 + 10.0 * dp, c_rw.y - uh * 0.5, sh_w, uh), "Q −", "tap_shift_down", AQUA, false, false, ""))
-		buttons.append(_btn("shift_up", Rect2(c_rw.x + uw * 0.5 + 18.0 * dp + sh_w, c_rw.y - uh * 0.5, sh_w, uh), "E +", "tap_shift_up", LIME, false, false, ""))
+	if last_manual:
+		var def_sd := def_rw + Vector2(115.0 * dp * base_sc, 0.0)
+		var def_su := def_sd + Vector2(90.0 * dp * base_sc, 0.0)
+		var csd := _get_item_cfg("shift_dn", def_sd)
+		var csu := _get_item_cfg("shift_up", def_su)
+		buttons.append(_btn("shift_dn", Rect2(csd.pos.x - 39.0 * dp * csd.scale, csd.pos.y - 27.0 * dp * csd.scale, 78.0 * dp * csd.scale, 54.0 * dp * csd.scale), "Q −", "tap_shift_down", AQUA, false, false, "shift_dn", def_sd, csd.scale, csd.opacity))
+		buttons.append(_btn("shift_up", Rect2(csu.pos.x - 42.0 * dp * csu.scale, csu.pos.y - 27.0 * dp * csu.scale, 84.0 * dp * csu.scale, 54.0 * dp * csu.scale), "E +", "tap_shift_up", LIME, false, false, "shift_up", def_su, csu.scale, csu.opacity))
 
-	# Pedals + Nitro + Handbrake
-	buttons.append(_btn("gas", Rect2(c_gas.x - gw * 0.5, c_gas.y - gh * 0.5, gw, gh), "АВТО" if auto_gas else "ГАЗ", "gas", LIME, auto_gas, true, "gas"))
-	buttons.append(_btn("brake", Rect2(c_brk.x - bw_p * 0.5, c_brk.y - bh_p * 0.5, bw_p, bh_p), "ТОРМ", "stop_car", PEEL, false, true, "brake"))
-	buttons.append(_btn("handbrake", Rect2(c_hb.x - bw_p * 0.5, c_hb.y - 36.0 * dp * sc, bw_p, 72.0 * dp * sc), "РУЧН", "park_brake", AQUA, false, true, "handbrake"))
-	buttons.append(_btn("nitro", Rect2(c_nitro.x - gw * 0.5, c_nitro.y - 34.0 * dp * sc, gw, 68.0 * dp * sc), "НИТРО", "boost", Color("52e7e8"), false, true, "nitro"))
+	# Gas, Brake, Handbrake, Nitro (each independently sized & placed!)
+	var cg := _get_item_cfg("gas", def_gas)
+	var gw: float = 144.0 * dp * cg.scale
+	var gh: float = 212.0 * dp * cg.scale
+	buttons.append(_btn("gas", Rect2(cg.pos.x - gw * 0.5, cg.pos.y - gh * 0.5, gw, gh), "АВТО" if auto_gas else "ГАЗ", "gas", LIME, auto_gas, true, "gas", def_gas, cg.scale, cg.opacity))
 
-	if not editing:
-		# Quick action bar below the HUD top-right plate
-		var qh: float = 48.0 * dp
-		var qy: float = 112.0 * dp
-		var qg: float = 7.0 * dp
-		var right_x: float = w - 26.0 * dp
-		var top_items: Array = [
-			["pause", 88.0, "ПАУЗА", "tap_pause", LIME],
-			["tests", 80.0, "ТЕСТ", "tap_debug", ICE],
-			["cam", 74.0, "КАМ", "tap_cam", FG],
-			["fix", 74.0, "РЕМ", "tap_fix", FG],
-			["reset", 82.0, "СБРОС", "tap_reset", FG],
-			["cruise", 76.0, "АВТО", "tap_cruise", LIME if auto_gas else FG],
-			["lights", 76.0, "СВЕТ", "tap_lights", FG],
-			["photo", 76.0, "ФОТО", "tap_photo", FG],
+	var cb := _get_item_cfg("brake", def_brk)
+	var bw_p: float = 118.0 * dp * cb.scale
+	var bh_p: float = 152.0 * dp * cb.scale
+	buttons.append(_btn("brake", Rect2(cb.pos.x - bw_p * 0.5, cb.pos.y - bh_p * 0.5, bw_p, bh_p), "ТОРМ", "stop_car", PEEL, false, true, "brake", def_brk, cb.scale, cb.opacity))
+
+	var chb := _get_item_cfg("handbrake", def_hb)
+	var hb_w: float = 118.0 * dp * chb.scale
+	var hb_h: float = 72.0 * dp * chb.scale
+	buttons.append(_btn("handbrake", Rect2(chb.pos.x - hb_w * 0.5, chb.pos.y - hb_h * 0.5, hb_w, hb_h), "РУЧН", "park_brake", AQUA, false, true, "handbrake", def_hb, chb.scale, chb.opacity))
+
+	var cn := _get_item_cfg("nitro", def_nitro)
+	var ni_w: float = 144.0 * dp * cn.scale
+	var ni_h: float = 68.0 * dp * cn.scale
+	buttons.append(_btn("nitro", Rect2(cn.pos.x - ni_w * 0.5, cn.pos.y - ni_h * 0.5, ni_w, ni_h), "НИТРО", "boost", Color("52e7e8"), false, true, "nitro", def_nitro, cn.scale, cn.opacity))
+
+	# Top quick buttons (EVERY single one independently movable & resizable in editor!)
+	var qh: float = 48.0 * dp
+	var qy: float = 136.0 * dp
+	var qg: float = 7.0 * dp
+	var right_x: float = w - 26.0 * dp
+	var top_items: Array = [
+		["pause", 88.0, "ПАУЗА", "tap_pause", LIME],
+		["tests", 80.0, "ТЕСТ", "tap_debug", ICE],
+		["cam", 74.0, "КАМ", "tap_cam", FG],
+		["fix", 74.0, "РЕМ", "tap_fix", FG],
+		["reset", 82.0, "СБРОС", "tap_reset", FG],
+		["cruise", 76.0, "АВТО", "tap_cruise", LIME if auto_gas else FG],
+		["lights", 76.0, "СВЕТ", "tap_lights", FG],
+		["photo", 76.0, "ФОТО", "tap_photo", FG],
+	]
+	for item in top_items:
+		var iw: float = float(item[1]) * dp
+		var def_p := Vector2(right_x - iw * 0.5, qy)
+		right_x -= iw + qg
+		var ci := _get_item_cfg(str(item[0]), def_p)
+		var rw_i: float = iw * (ci.scale / maxf(0.1, base_sc)) if not _layout_dict().has(str(item[0])) else iw * ci.scale
+		var rh_i: float = qh * (ci.scale / maxf(0.1, base_sc)) if not _layout_dict().has(str(item[0])) else qh * ci.scale
+		buttons.append(_btn(str(item[0]), Rect2(ci.pos.x - rw_i * 0.5, ci.pos.y - rh_i * 0.5, rw_i, rh_i), str(item[2]), str(item[3]), item[4], str(item[0]) == "cruise" and auto_gas, false, str(item[0]), def_p, ci.scale, ci.opacity))
+
+	last_retry = hud.retry_available() if hud.has_method("retry_available") else false
+	if last_retry or editing:
+		var def_rt := Vector2(w - 26.0 * dp - 93.0 * dp, qy + qh + 12.0 * dp)
+		var crt := _get_item_cfg("retry", def_rt)
+		var rt_w: float = 186.0 * dp * (crt.scale if _layout_dict().has("retry") else 1.0)
+		var rt_h: float = 50.0 * dp * (crt.scale if _layout_dict().has("retry") else 1.0)
+		buttons.append(_btn("retry", Rect2(crt.pos.x - rt_w * 0.5, crt.pos.y - rt_h * 0.5, rt_w, rt_h), "↺ ПОВТОР", "tap_retry", Color("ffcd5e"), false, false, "retry", def_rt, crt.scale, crt.opacity))
+
+	# Build Standoff 2-style floating inspector panel when editing
+	if editing:
+		var sel_rect := _selected_bounds()
+		if sel_rect.size.x > 1.0:
+			_resize_handle = Rect2(sel_rect.end.x - 20.0 * dp, sel_rect.end.y - 20.0 * dp, 40.0 * dp, 40.0 * dp)
+		var pw: float = minf(w - 32.0 * dp, 760.0 * dp)
+		var ph: float = 178.0 * dp
+		var px: float = (w - pw) * 0.5
+		# Smart flip: put panel at bottom if selected button is in top half, else top
+		var py: float = (h - ph - 20.0 * dp) if sel_rect.get_center().y < h * 0.48 else 22.0 * dp
+		_panel_rect = Rect2(px, py, pw, ph)
+		var row_y1: float = py + 44.0 * dp
+		var row_y2: float = py + 88.0 * dp
+		var row_y3: float = py + 128.0 * dp
+		var lbl_w: float = 112.0 * dp
+		var pm_w: float = 44.0 * dp
+		var sl_x: float = px + lbl_w + pm_w + 14.0 * dp
+		var sl_w: float = pw - lbl_w - pm_w * 2.0 - 46.0 * dp
+		_panel_controls = [
+			{"id": "sz_dec", "rect": Rect2(px + lbl_w + 6.0 * dp, row_y1, pm_w, 34.0 * dp), "label": "−"},
+			{"id": "sl_size", "rect": Rect2(sl_x, row_y1, sl_w, 34.0 * dp), "label": ""},
+			{"id": "sz_inc", "rect": Rect2(sl_x + sl_w + 8.0 * dp, row_y1, pm_w, 34.0 * dp), "label": "+"},
+			{"id": "op_dec", "rect": Rect2(px + lbl_w + 6.0 * dp, row_y2, pm_w, 34.0 * dp), "label": "−"},
+			{"id": "sl_alpha", "rect": Rect2(sl_x, row_y2, sl_w, 34.0 * dp), "label": ""},
+			{"id": "op_inc", "rect": Rect2(sl_x + sl_w + 8.0 * dp, row_y2, pm_w, 34.0 * dp), "label": "+"},
 		]
-		for item in top_items:
-			var iw: float = float(item[1]) * dp
-			right_x -= iw
-			buttons.append(_btn(item[0], Rect2(right_x, qy, iw, qh), item[2], item[3], item[4], item[0] == "cruise" and auto_gas, false, ""))
-			right_x -= qg
-
-		last_retry = hud.retry_available() if hud.has_method("retry_available") else false
-		if last_retry:
-			buttons.append(_btn("retry", Rect2(w - 26.0 * dp - 186.0 * dp, qy + qh + 10.0 * dp, 186.0 * dp, 50.0 * dp), "↺ ПОВТОР (T)", "tap_retry", Color("ffcd5e"), false, false, ""))
+		var bw_e: float = (pw - 52.0 * dp) / 4.0
+		_panel_controls.append({"id": "ed_save", "rect": Rect2(px + 14.0 * dp, row_y3, bw_e, 40.0 * dp), "label": "СОХРАНИТЬ", "accent": LIME, "solid": true})
+		_panel_controls.append({"id": "ed_reset_one", "rect": Rect2(px + 22.0 * dp + bw_e, row_y3, bw_e, 40.0 * dp), "label": "СБРОС КНОПКИ", "accent": AQUA, "solid": false})
+		_panel_controls.append({"id": "ed_reset_all", "rect": Rect2(px + 30.0 * dp + bw_e * 2.0, row_y3, bw_e, 40.0 * dp), "label": "СБРОС ВСЁ", "accent": PEEL, "solid": false})
+		_panel_controls.append({"id": "ed_cancel", "rect": Rect2(px + 38.0 * dp + bw_e * 3.0, row_y3, bw_e, 40.0 * dp), "label": "ОТМЕНА", "accent": FG, "solid": false})
 
 	queue_redraw()
 
-func _btn(id: String, rect: Rect2, label: String, action: String, accent: Color, solid: bool, hold: bool, group: String) -> Dictionary:
-	return {"id": id, "rect": rect, "label": label, "action": action, "accent": accent, "solid": solid, "hold": hold, "group": group}
+func _selected_bounds() -> Rect2:
+	var combined := Rect2()
+	var found := false
+	for b: Dictionary in buttons:
+		if str(b.group) == selected_group:
+			combined = b.rect if not found else combined.merge(b.rect)
+			found = true
+	return combined
+
+func _btn(id: String, rect: Rect2, label: String, action: String, accent: Color, solid: bool, hold: bool, group: String, def_pos: Vector2, sc: float, op: float) -> Dictionary:
+	return {"id": id, "rect": rect, "label": label, "action": action, "accent": accent, "solid": solid, "hold": hold, "group": group, "def_pos": def_pos, "scale": sc, "opacity": op}
 
 func _process(_dt: float) -> void:
 	if not is_instance_valid(hud) or not is_instance_valid(host) or not host.loaded:
@@ -263,7 +399,6 @@ func _process(_dt: float) -> void:
 			_release_all()
 		_rebuild_layout()
 
-	# Gyroscope steering feed
 	if cur_mode == "drive" and not editing and int(_prefs().get("steer_mode", 0)) == 2 and is_instance_valid(host.driver):
 		var g := Input.get_gravity()
 		if g.length_squared() < 1.0:
@@ -276,7 +411,6 @@ func _process(_dt: float) -> void:
 	elif cur_mode == "drive" and not editing and int(_prefs().get("steer_mode", 0)) == 1 and steer_finger >= 0:
 		_apply_analog_steer(steer_value)
 
-	# Refresh Nitro button fill softly if changed meaningfully
 	if cur_mode == "drive" and not editing and is_instance_valid(host.driver):
 		var n: float = host.driver.nitro
 		if absf(n - _last_nitro_draw) > 0.03:
@@ -285,12 +419,10 @@ func _process(_dt: float) -> void:
 
 func _apply_analog_steer(axis: float) -> void:
 	if axis < -0.02:
-		if not Input.is_action_pressed("left_car"): Input.action_press("left_car", -axis)
-		else: Input.action_press("left_car", -axis)
+		Input.action_press("left_car", -axis)
 		if Input.is_action_pressed("right_car"): Input.action_release("right_car")
 	elif axis > 0.02:
-		if not Input.is_action_pressed("right_car"): Input.action_press("right_car", axis)
-		else: Input.action_press("right_car", axis)
+		Input.action_press("right_car", axis)
 		if Input.is_action_pressed("left_car"): Input.action_release("left_car")
 	else:
 		if Input.is_action_pressed("left_car"): Input.action_release("left_car")
@@ -347,12 +479,6 @@ func _is_hud_plate_point(pos: Vector2) -> bool:
 func _trigger_tap(action: String) -> void:
 	if is_instance_valid(host): host.vibrate(10)
 	match action:
-		"ed_save": stop_editor(true)
-		"ed_reset":
-			var p := _prefs()
-			p["custom_pos"] = {}
-			p["layout_preset"] = 0
-			_rebuild_layout()
 		"tap_gyro_cal": calibrate_gyro()
 		"tap_cruise":
 			var p := _prefs()
@@ -402,6 +528,105 @@ func _assign_steer_from_pos(fid: int, pos: Vector2) -> void:
 	_hold_action(next, true)
 	queue_redraw()
 
+func _apply_slider_at(kind: String, pos: Vector2) -> void:
+	for c: Dictionary in _panel_controls:
+		if str(c.id) == kind:
+			var r: Rect2 = c.rect
+			var t: float = clampf((pos.x - r.position.x) / maxf(1.0, r.size.x), 0.0, 1.0)
+			var cfg := _ensure_selected_cfg()
+			if kind == "sl_size":
+				_set_item_cfg(selected_group, cfg.pos, lerpf(0.50, 2.20, t), cfg.opacity)
+			else:
+				_set_item_cfg(selected_group, cfg.pos, cfg.scale, lerpf(0.20, 1.0, t))
+			_rebuild_layout()
+			return
+
+func _handle_editor_press(pos: Vector2, pid: int) -> bool:
+	# 1. Floating inspector panel buttons / sliders
+	for c: Dictionary in _panel_controls:
+		var r: Rect2 = c.rect
+		if r.grow(4.0 * dp).has_point(pos):
+			var cid: String = str(c.id)
+			var cfg := _ensure_selected_cfg()
+			match cid:
+				"ed_save": stop_editor(true)
+				"ed_cancel": stop_editor(false)
+				"ed_reset_one":
+					_layout_dict().erase(selected_group)
+					_rebuild_layout()
+				"ed_reset_all":
+					var p := _prefs()
+					p["custom_layout"] = {}
+					p["custom_pos"] = {}
+					p["layout_preset"] = 0
+					_rebuild_layout()
+				"sz_dec":
+					_set_item_cfg(selected_group, cfg.pos, snappedf(cfg.scale - 0.10, 0.05), cfg.opacity)
+					_rebuild_layout()
+				"sz_inc":
+					_set_item_cfg(selected_group, cfg.pos, snappedf(cfg.scale + 0.10, 0.05), cfg.opacity)
+					_rebuild_layout()
+				"op_dec":
+					_set_item_cfg(selected_group, cfg.pos, cfg.scale, snappedf(cfg.opacity - 0.10, 0.05))
+					_rebuild_layout()
+				"op_inc":
+					_set_item_cfg(selected_group, cfg.pos, cfg.scale, snappedf(cfg.opacity + 0.10, 0.05))
+					_rebuild_layout()
+				"sl_size":
+					editor_drag_mode = "slider_size"
+					editor_pointer_id = pid
+					_apply_slider_at("sl_size", pos)
+				"sl_alpha":
+					editor_drag_mode = "slider_alpha"
+					editor_pointer_id = pid
+					_apply_slider_at("sl_alpha", pos)
+			return true
+
+	# Swallow taps elsewhere on panel background
+	if _panel_rect.has_point(pos):
+		return true
+
+	# 2. Corner resize handle on selected button
+	if _resize_handle.size.x > 1.0 and _resize_handle.grow(10.0 * dp).has_point(pos):
+		var cfg := _ensure_selected_cfg()
+		editor_drag_mode = "resize"
+		editor_pointer_id = pid
+		resize_start_pos = pos
+		resize_start_scale = cfg.scale
+		return true
+
+	# 3. Tap / drag any control button
+	var idx: int = _hit_button(pos)
+	if idx >= 0:
+		var b: Dictionary = buttons[idx]
+		var g: String = str(b.group)
+		if not g.is_empty():
+			selected_group = g
+			var cfg := _get_item_cfg(g, b.def_pos as Vector2)
+			drag_offset = (cfg.pos as Vector2) - pos
+			editor_drag_mode = "move"
+			editor_pointer_id = pid
+			_rebuild_layout()
+			return true
+	return true
+
+func _handle_editor_drag(pos: Vector2, pid: int) -> bool:
+	if editor_drag_mode.is_empty() or pid != editor_pointer_id:
+		return false
+	var cfg := _ensure_selected_cfg()
+	if editor_drag_mode == "move":
+		_set_item_cfg(selected_group, pos + drag_offset, cfg.scale, cfg.opacity)
+		_rebuild_layout()
+	elif editor_drag_mode == "resize":
+		var delta: float = ((pos.x - resize_start_pos.x) + (pos.y - resize_start_pos.y)) / (200.0 * dp)
+		_set_item_cfg(selected_group, cfg.pos, clampf(resize_start_scale + delta, 0.50, 2.20), cfg.opacity)
+		_rebuild_layout()
+	elif editor_drag_mode == "slider_size":
+		_apply_slider_at("sl_size", pos)
+	elif editor_drag_mode == "slider_alpha":
+		_apply_slider_at("sl_alpha", pos)
+	return true
+
 func _input(event: InputEvent) -> void:
 	if not visible or not is_instance_valid(host) or not host.loaded or not is_instance_valid(hud):
 		return
@@ -410,23 +635,25 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if editing:
-		if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
-			var pos: Vector2 = event.position
+		if event is InputEventScreenTouch:
 			if event.pressed:
-				var idx: int = _hit_button(pos)
-				if idx >= 0:
-					var b: Dictionary = buttons[idx]
-					if str(b.group) == "":
-						_trigger_tap(str(b.action))
-					else:
-						drag_group = str(b.group)
-						drag_offset = _group_center(drag_group, (b.rect as Rect2).get_center()) - pos
-					get_viewport().set_input_as_handled()
-			else:
-				drag_group = ""
-		elif (event is InputEventScreenDrag or event is InputEventMouseMotion) and not drag_group.is_empty():
-			_set_group_center(drag_group, event.position + drag_offset)
-			_rebuild_layout()
+				_handle_editor_press(event.position, event.index)
+			elif event.index == editor_pointer_id:
+				editor_drag_mode = ""
+				editor_pointer_id = -999
+			get_viewport().set_input_as_handled()
+		elif event is InputEventScreenDrag:
+			_handle_editor_drag(event.position, event.index)
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_handle_editor_press(event.position, -1)
+			elif editor_pointer_id == -1:
+				editor_drag_mode = ""
+				editor_pointer_id = -999
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseMotion:
+			_handle_editor_drag(event.position, -1)
 			get_viewport().set_input_as_handled()
 		return
 
@@ -437,8 +664,8 @@ func _input(event: InputEvent) -> void:
 			var idx: int = _hit_button(pos)
 			if idx >= 0:
 				var b: Dictionary = buttons[idx]
-				if b.hold:
-					if mode == "drive" and b.id in ["left", "right", "slider"]:
+				if bool(b.hold):
+					if mode == "drive" and str(b.id) in ["left", "right", "slider"]:
 						steer_finger = fid
 						_assign_steer_from_pos(fid, pos)
 					else:
@@ -498,21 +725,22 @@ func _style(bg: Color, border: Color, bw: int, r: int) -> StyleBoxFlat:
 func _draw() -> void:
 	if buttons.is_empty():
 		return
-	var opacity: float = clampf(float(_prefs().get("btn_opacity", 0.85)), 0.30, 1.0)
 	var held_set: Dictionary = {}
 	for v: String in active_touches.values():
 		held_set[v] = true
+
 	if editing:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.06, 0.1, 0.45))
-		var tip := "ПЕРЕТАСКИВАЙТЕ КНОПКИ ПАЛЬЦЕМ"
-		var tp := maxi(14, roundi(20.0 * dp))
-		draw_string(BLACK_FONT, Vector2(0, 134.0 * dp), tip, HORIZONTAL_ALIGNMENT_CENTER, size.x, tp, LIME)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.04, 0.08, 0.42))
+		# Subtle center crosshair guides for clean symmetry alignment
+		draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, size.y), Color(LIME.r, LIME.g, LIME.b, 0.22), 1.5)
+		draw_line(Vector2(0, size.y * 0.5), Vector2(size.x, size.y * 0.5), Color(LIME.r, LIME.g, LIME.b, 0.16), 1.0)
 
 	for b: Dictionary in buttons:
 		var r: Rect2 = b.rect
 		var accent: Color = b.accent
 		var is_down: bool = bool(b.hold) and held_set.has(str(b.action))
-		var alpha: float = 1.0 if (editing or str(b.id) in ["ed_save", "ed_reset"]) else opacity
+		var is_sel: bool = editing and str(b.group) == selected_group
+		var alpha: float = maxf(0.45, float(b.opacity)) if editing else float(b.opacity)
 		var bg: Color
 		var fg: Color
 		if bool(b.solid):
@@ -523,30 +751,81 @@ func _draw() -> void:
 			fg = INK if accent == LIME else FG
 		else:
 			bg = Color(GLASS.r, GLASS.g, GLASS.b, GLASS.a * alpha)
-			var use_acc: bool = str(b.id) in ["gas", "brake", "handbrake", "nitro", "retry", "pause", "gyro_cal", "ed_reset"]
+			var use_acc: bool = str(b.id) in ["gas", "brake", "handbrake", "nitro", "retry", "pause", "gyro_cal"]
 			fg = Color(accent.r, accent.g, accent.b, alpha) if use_acc else Color(FG.r, FG.g, FG.b, alpha)
-		var border_col := Color(accent.r, accent.g, accent.b, (0.95 if (is_down or editing) else 0.48) * alpha)
-		draw_style_box(_style(bg, border_col, maxi(1, roundi((3.0 if is_down else 1.5) * dp)), roundi(12.0 * dp)), r)
+		var border_col := LIME if is_sel else Color(accent.r, accent.g, accent.b, (0.9 if (is_down or editing) else 0.48) * alpha)
+		draw_style_box(_style(bg, border_col, maxi(1, roundi((3.5 if (is_down or is_sel) else 1.5) * dp)), roundi(12.0 * dp)), r)
 
-		# Nitro charge fill bar inside button
 		if str(b.id) == "nitro" and is_instance_valid(host.driver):
 			var n: float = clampf(host.driver.nitro, 0.0, 1.0)
 			var fill_r := Rect2(r.position.x + 6.0 * dp, r.end.y - 10.0 * dp, (r.size.x - 12.0 * dp) * n, 5.0 * dp)
 			draw_rect(fill_r, LIME if host.driver.boosting else Color(accent.r, accent.g, accent.b, 0.9 * alpha))
 
-		# Analog steering slider thumb
 		if str(b.id) == "slider":
 			var cx: float = r.get_center().x + steer_value * r.size.x * 0.42
 			var th := Rect2(cx - 18.0 * dp, r.position.y + 8.0 * dp, 36.0 * dp, r.size.y - 16.0 * dp)
 			draw_style_box(_style(Color(LIME.r, LIME.g, LIME.b, 0.85 * alpha), Color(INK, alpha), 1, roundi(8.0 * dp)), th)
 
-		var pt: int = maxi(12, roundi((38.0 if str(b.id) in ["left", "right"] and not editing else (26.0 if str(b.id) in ["gas", "brake"] else 15.0)) * dp))
+		var btn_sc: float = clampf(float(b.scale), 0.5, 2.2)
+		var pt: int = maxi(11, roundi((34.0 if str(b.id) in ["left", "right"] and not editing else (24.0 if str(b.id) in ["gas", "brake"] else 15.0)) * dp * minf(btn_sc, 1.6)))
 		var font: Font = SLANT_FONT if str(b.id) in ["gas", "brake", "handbrake", "nitro", "photo_snap"] else BLACK_FONT
 		var measured: float = font.get_string_size(str(b.label), HORIZONTAL_ALIGNMENT_LEFT, -1, pt).x
-		if measured > r.size.x - 14.0 * dp:
-			pt = maxi(10, floori(pt * (r.size.x - 14.0 * dp) / measured))
+		if measured > r.size.x - 10.0 * dp:
+			pt = maxi(9, floori(pt * (r.size.x - 10.0 * dp) / maxf(1.0, measured)))
 		var base := Vector2(roundf(r.position.x), roundf(r.get_center().y + (font.get_ascent(pt) - font.get_descent(pt)) * 0.5))
 		draw_string(font, base, str(b.label), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, pt, fg)
+
+	if editing:
+		var sb := _selected_bounds()
+		if sb.size.x > 1.0:
+			draw_rect(sb.grow(4.0 * dp), LIME, false, 2.5 * dp)
+			# Corner resize grip handle (geometric diagonal double-arrow; font lacks U+2922)
+			draw_style_box(_style(LIME, INK, 2, roundi(10.0 * dp)), _resize_handle)
+			var hc := _resize_handle.get_center()
+			var off := 9.0 * dp
+			var arm := 6.5 * dp
+			var lw := 2.8 * dp
+			var p0 := hc + Vector2(-off, -off)
+			var p1 := hc + Vector2(off, off)
+			draw_line(p0, p1, INK, lw, true)
+			draw_line(p0, p0 + Vector2(arm, 0.0), INK, lw, true)
+			draw_line(p0, p0 + Vector2(0.0, arm), INK, lw, true)
+			draw_line(p1, p1 + Vector2(-arm, 0.0), INK, lw, true)
+			draw_line(p1, p1 + Vector2(0.0, -arm), INK, lw, true)
+
+		# Floating Standoff 2-style inspector panel
+		draw_style_box(_style(PANEL_BG, Color(LIME.r, LIME.g, LIME.b, 0.7), 2, roundi(14.0 * dp)), _panel_rect)
+		var cfg := _ensure_selected_cfg()
+		var gtitle: String = str(GROUP_TITLES.get(selected_group, selected_group.to_upper()))
+		var hdr := "%s   ·   РАЗМЕР %d%%   ·   ПРОЗР. %d%%" % [gtitle, roundi(cfg.scale * 100.0), roundi(cfg.opacity * 100.0)]
+		draw_string(BLACK_FONT, Vector2(_panel_rect.position.x + 18.0 * dp, _panel_rect.position.y + 28.0 * dp), hdr, HORIZONTAL_ALIGNMENT_LEFT, _panel_rect.size.x - 36.0 * dp, roundi(17.0 * dp), LIME)
+		draw_string(BLACK_FONT, Vector2(_panel_rect.position.x + 18.0 * dp, _panel_rect.position.y + 68.0 * dp), "РАЗМЕР", HORIZONTAL_ALIGNMENT_LEFT, 108.0 * dp, roundi(15.0 * dp), FG)
+		draw_string(BLACK_FONT, Vector2(_panel_rect.position.x + 18.0 * dp, _panel_rect.position.y + 112.0 * dp), "ПРОЗР.", HORIZONTAL_ALIGNMENT_LEFT, 108.0 * dp, roundi(15.0 * dp), FG)
+
+		for c: Dictionary in _panel_controls:
+			var r: Rect2 = c.rect
+			var cid: String = str(c.id)
+			if cid == "sl_size" or cid == "sl_alpha":
+				var t: float = clampf((cfg.scale - 0.50) / 1.70, 0.0, 1.0) if cid == "sl_size" else clampf((cfg.opacity - 0.20) / 0.80, 0.0, 1.0)
+				var track := Rect2(r.position.x, r.get_center().y - 5.0 * dp, r.size.x, 10.0 * dp)
+				draw_style_box(_style(Color("203647"), Color("3e5f76"), 1, roundi(5.0 * dp)), track)
+				var fill_t := Rect2(track.position.x, track.position.y, track.size.x * t, track.size.y)
+				draw_style_box(_style(LIME if cid == "sl_size" else AQUA, Color(0, 0, 0, 0), 0, roundi(5.0 * dp)), fill_t)
+				var kx: float = track.position.x + track.size.x * t
+				var knob := Rect2(kx - 14.0 * dp, r.get_center().y - 14.0 * dp, 28.0 * dp, 28.0 * dp)
+				draw_style_box(_style(FG, INK, 2, roundi(14.0 * dp)), knob)
+			elif cid in ["sz_dec", "sz_inc", "op_dec", "op_inc"]:
+				draw_style_box(_style(Color("1c3548"), Color(ICE.r, ICE.g, ICE.b, 0.55), 1, roundi(8.0 * dp)), r)
+				draw_string(BLACK_FONT, Vector2(r.position.x, r.get_center().y + 7.0 * dp), str(c.label), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, roundi(22.0 * dp), FG)
+			else:
+				var acc: Color = c.accent
+				var solid: bool = bool(c.solid)
+				draw_style_box(_style(acc if solid else Color("172f40"), acc, 2, roundi(9.0 * dp)), r)
+				var pt_e: int = roundi(14.0 * dp)
+				var lw: float = BLACK_FONT.get_string_size(str(c.label), HORIZONTAL_ALIGNMENT_LEFT, -1, pt_e).x
+				if lw > r.size.x - 10.0 * dp:
+					pt_e = maxi(10, floori(pt_e * (r.size.x - 10.0 * dp) / maxf(1.0, lw)))
+				draw_string(BLACK_FONT, Vector2(r.position.x, r.get_center().y + 5.0 * dp), str(c.label), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, pt_e, INK if solid else acc)
 
 func _exit_tree() -> void:
 	_release_all()
