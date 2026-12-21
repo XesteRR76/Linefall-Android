@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Тёплый восход"
+key = "clay"
+kind = "jump"
+road = 6
+distance = 709
+dir = 1
+side = 1.98
+gold = 39
+runup = Vector3(103, 2.12, 0.57)

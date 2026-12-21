@@ -1,0 +1,25 @@
+# Local signing config & build outputs
+*.apk
+*.idsig
+*.keystore
+*.jks
+_work/
+linefall_android/export_presets.cfg
+
+# Godot cache & GDRE leftovers
+linefall_android/.godot/
+linefall_android/.autoconverted/
+linefall_android/gdre_export.log
+
+# Huge upstream binary world/asset dumps (GitHub 100 MB limit; download upstream release to rebuild)
+linefall_android/art/geometry/*.lfb
+linefall_android/data/world/*.lfb
+linefall_android/art/finish/*.png
+linefall_android/art/finish/*.hdr
+linefall_android/art/geometry/*Touring.glb
+!linefall_android/art/geometry/VektorTouring.glb
+linefall_android/art/launch.png
+linefall_android/art/destinations.png
+linefall_android/assets/imported/
+linefall_android/audio/
+linefall_android/native/press/*.dll

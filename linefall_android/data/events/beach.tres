@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Прибой"
+key = "beach"
+kind = "speed"
+distance = 18502
+length = 930
+dir = 1
+gold = 161
+checkpoint = 90

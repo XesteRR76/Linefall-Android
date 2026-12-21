@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Skarn"
+family = "Вездеход"
+rank = "B 641"
+drive = "AWD"
+paint = Color(0.44314, 0.52941, 0.39608, 1)
+mass_kg = 2105
+size = Vector3(2.01, 1.883, 4.63)
+com = Vector3(0, 0.589, 0.019)
+radius = 0.421
+wheelbase = 2.76
+track_width = 1.6888199999999998
+cockpit = Vector3(-0.42009, 1.61026, -0.309)
+hood = Vector3(0, 1.374, -1.226)
+kw = 267
+peak_torque = 579
+torque_curve = PackedFloat32Array(0.585, 0.745, 0.91, 1, 0.991, 0.927, 0.808)
+gears = PackedFloat32Array(4.011, 2.556, 1.77, 1.304, 1.037, 0.857, 0.732)
+final_drive = 6.225
+redline = 6350
+vmax = 211
+split = 0.485
+lsd = 0.684
+grip = PackedFloat32Array(1.01, 0.98172, 1.3736, 1.3736, 1.3736, 1.3736, 0.9696)
+stiffness = 60395
+damping = 7836
+roll_bar = 10328
+travel = 0.306
+downforce = 0.248
+drag = 0.716
+brake_bias = 0.619
+lock_deg = 38
+cylinders = 6
+timbre = 0.775
+turbo = true
+ride = 0.294

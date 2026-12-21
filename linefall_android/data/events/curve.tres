@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Морская змейка"
+key = "curve"
+kind = "drift"
+road = 9
+distance = 1578
+length = 872
+dir = 1
+gold = 2550
+checkpoint = 77

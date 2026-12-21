@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Vesper"
+family = "Седан"
+rank = "C 531"
+drive = "FWD"
+paint = Color(0.5451, 0.7451, 0.87451, 1)
+mass_kg = 1505
+size = Vector3(1.83, 1.46, 4.7)
+com = Vector3(0, 0.397, -0.035)
+radius = 0.34
+wheelbase = 2.78
+track_width = 1.58036
+cockpit = Vector3(-0.38247, 1.25407, -0.329)
+hood = Vector3(0, 1.121, -1.246)
+kw = 143
+peak_torque = 244
+torque_curve = PackedFloat32Array(0.527, 0.641, 0.762, 0.88, 0.979, 1, 0.85)
+gears = PackedFloat32Array(3.65, 2.21, 1.52, 1.16, 0.925, 0.78)
+final_drive = 4.7103
+redline = 6550
+vmax = 218
+split = 1
+lsd = 0.22
+grip = PackedFloat32Array(1.018, 0.9895, 0.95692, 0.95692, 0.95692, 0.95692, 0.97728)
+stiffness = 47593
+damping = 6178
+roll_bar = 13374
+travel = 0.186
+downforce = 0.17
+drag = 0.387
+brake_bias = 0.628
+lock_deg = 33
+cylinders = 4
+timbre = 0.861
+ride = 0.165

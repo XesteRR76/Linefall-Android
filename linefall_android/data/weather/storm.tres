@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeatherSpec" format=3]
+
+[ext_resource type="Script" uid="uid://drwjptua3cg2m" path="res://data/weather_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Гроза"
+haze = 0.00336
+cloud = 0.98
+rain = 1
+grip = 0.761
+light = 0.323
+wet = 1
+tint = Color(0.43922, 0.52941, 0.59608, 1)

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Мята"
+key = "mint"
+kind = "relic"
+road = 3
+distance = 1206
+dir = 1
+side = 9
+gold = 1

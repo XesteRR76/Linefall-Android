@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Восхождение"
+key = "summit"
+kind = "race"
+road = 2
+distance = 254
+length = 2704
+dir = 1
+gold = 81
+checkpoint = 183

@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Ferro"
+family = "Маслкар"
+rank = "A 718"
+drive = "RWD"
+paint = Color(0.78824, 0.23922, 0.21176, 1)
+mass_kg = 1645
+size = Vector3(1.97, 1.3, 4.87)
+com = Vector3(0, 0.402, 0.019)
+radius = 0.355
+wheelbase = 2.85
+track_width = 1.6498
+cockpit = Vector3(-0.41173, 1.14909, -0.139)
+hood = Vector3(0, 1.101, -1.056)
+kw = 346
+peak_torque = 601
+torque_curve = PackedFloat32Array(0.527, 0.641, 0.762, 0.88, 0.979, 1, 0.85)
+gears = PackedFloat32Array(3.08, 2.081, 1.487, 1.132, 0.876, 0.667)
+final_drive = 4.5479
+redline = 6510
+vmax = 274
+lsd = 0.66
+grip = PackedFloat32Array(1.085, 1.05462, 0.97325, 0.97325, 0.97325, 0.97325, 1.0416)
+stiffness = 63907
+damping = 6500
+roll_bar = 17958
+travel = 0.153
+downforce = 0.41
+drag = 0.497
+brake_bias = 0.595
+lock_deg = 38
+cylinders = 8
+timbre = 0.695
+ride = 0.155

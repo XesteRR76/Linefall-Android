@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Жемчуг"
+key = "pearl"
+kind = "relic"
+distance = 17247
+dir = 1
+side = -10
+gold = 1

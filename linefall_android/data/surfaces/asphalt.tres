@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SurfaceSpec" format=3]
+
+[ext_resource type="Script" uid="uid://cnlj410hcba20" path="res://data/surface_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Асфальт"
+grip = 1.0
+resistance = 0.014
+rolling_tone = 1.0
+dust = Color(0.81176, 0.83922, 0.85882, 1)

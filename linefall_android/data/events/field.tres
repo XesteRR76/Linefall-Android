@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Межа"
+key = "field"
+kind = "speed"
+road = 4
+distance = 1333
+length = 621
+dir = 1
+gold = 147
+checkpoint = 78

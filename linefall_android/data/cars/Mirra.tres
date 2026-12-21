@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Mirra"
+family = "Суперкар"
+rank = "X 955"
+drive = "AWD"
+paint = Color(0.92941, 0.81176, 0.17647, 1)
+mass_kg = 1292
+size = Vector3(2.048, 1.135, 4.62)
+com = Vector3(0, 0.328, 0.019)
+radius = 0.346
+wheelbase = 2.688
+track_width = 1.7082
+cockpit = Vector3(-0.42803, 1.00963, -0.519)
+hood = Vector3(0, 1.001, -1.436)
+kw = 546
+peak_torque = 719
+torque_curve = PackedFloat32Array(0.527, 0.641, 0.762, 0.88, 0.979, 1, 0.85)
+gears = PackedFloat32Array(3.09, 2.101, 1.61, 1.313, 1.062, 0.91, 0.779)
+final_drive = 3.9033
+redline = 8870
+vmax = 363
+split = 0.342
+lsd = 0.536
+grip = PackedFloat32Array(1.357, 1.319, 1.11274, 1.11274, 1.11274, 1.11274, 1.30272)
+stiffness = 79061
+damping = 7732
+roll_bar = 22216
+travel = 0.136
+downforce = 1.38
+drag = 0.367
+brake_bias = 0.566
+lock_deg = 35
+cylinders = 10
+timbre = 1.164
+ride = 0.121

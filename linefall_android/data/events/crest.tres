@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Через гребень"
+key = "crest"
+kind = "jump"
+road = 7
+distance = 448
+dir = 1
+side = 1.96
+gold = 44
+runup = Vector3(72, 2.88, 0.216)

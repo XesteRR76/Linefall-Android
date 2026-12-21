@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="TuningSpec" format=3]
+
+[ext_resource type="Script" uid="uid://cass6oi5irlce" path="res://data/tuning_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Давление"
+minimum = 1.4
+maximum = 3.2
+step = 0.1
+units = "бар"
+key = "pressure"
+standard = 2.2

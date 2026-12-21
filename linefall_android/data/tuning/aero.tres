@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="TuningSpec" format=3]
+
+[ext_resource type="Script" uid="uid://cass6oi5irlce" path="res://data/tuning_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Прижимная сила"
+minimum = 0.6
+maximum = 1.6
+step = 0.05
+units = "×"
+key = "aero"
+standard = 1.0

@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Bison"
+family = "Пикап"
+rank = "B 607"
+drive = "AWD"
+paint = Color(0.82745, 0.59608, 0.31373, 1)
+mass_kg = 2290
+size = Vector3(2.087, 1.83, 5.29)
+com = Vector3(0, 0.625, 0.019)
+radius = 0.422
+wheelbase = 3.29
+track_width = 1.7540600000000002
+cockpit = Vector3(-0.43618, 1.59224, -0.409)
+hood = Vector3(0, 1.41, -1.326)
+kw = 283
+peak_torque = 594
+torque_curve = PackedFloat32Array(0.527, 0.641, 0.762, 0.88, 0.979, 1, 0.85)
+gears = PackedFloat32Array(4.1, 2.48, 1.66, 1.226, 0.925, 0.729)
+final_drive = 6.0144
+redline = 5980
+vmax = 207
+split = 0.296
+lsd = 0.616
+grip = PackedFloat32Array(0.982, 0.9545, 1.23437, 1.23437, 1.23437, 1.23437, 0.94272)
+stiffness = 56494
+damping = 7757
+roll_bar = 9660
+travel = 0.298
+downforce = 0.196
+drag = 0.739
+brake_bias = 0.633
+lock_deg = 36
+cylinders = 8
+timbre = 0.654
+ride = 0.269

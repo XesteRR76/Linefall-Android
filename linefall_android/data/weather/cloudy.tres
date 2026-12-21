@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WeatherSpec" format=3]
+
+[ext_resource type="Script" uid="uid://drwjptua3cg2m" path="res://data/weather_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Облачно"
+haze = 0.00096
+cloud = 0.687
+grip = 0.988
+light = 0.724
+wet = 0.05
+tint = Color(0.74118, 0.79216, 0.83137, 1)

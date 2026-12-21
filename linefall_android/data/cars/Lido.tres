@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Lido"
+family = "Родстер"
+rank = "C 443"
+drive = "RWD"
+paint = Color(0.56078, 0.13725, 0.21569, 1)
+mass_kg = 891
+size = Vector3(1.672, 1.204, 4.05)
+com = Vector3(0, 0.361, 0.019)
+radius = 0.317
+wheelbase = 2.39
+track_width = 1.4449
+cockpit = Vector3(-0.34945, 1.03894, 0.171)
+hood = Vector3(0, 0.969, -0.746)
+kw = 99
+peak_torque = 161
+torque_curve = PackedFloat32Array(0.527, 0.641, 0.762, 0.88, 0.979, 1, 0.85)
+gears = PackedFloat32Array(3.28, 2.096, 1.433, 1.164, 0.933)
+final_drive = 3.9729
+redline = 6340
+vmax = 195
+lsd = 0.244
+grip = PackedFloat32Array(1.036, 1.00699, 0.94172, 0.94172, 0.94172, 0.94172, 0.99456)
+stiffness = 27209
+damping = 3264
+roll_bar = 7646
+travel = 0.183
+downforce = 0.12
+drag = 0.453
+brake_bias = 0.574
+lock_deg = 39
+cylinders = 4
+timbre = 0.831
+ride = 0.181

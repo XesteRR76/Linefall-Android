@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EventSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dfmsdlur2jpsa" path="res://data/event_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Меловой след"
+key = "dust"
+kind = "drift"
+road = 5
+distance = 273
+length = 713
+dir = 1
+gold = 1780
+checkpoint = 82

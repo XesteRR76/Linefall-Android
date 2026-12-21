@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Riva"
+family = "Ралли"
+rank = "A 793"
+drive = "AWD"
+paint = Color(0.28235, 0.40392, 0.91765, 1)
+mass_kg = 1210
+size = Vector3(1.875, 1.438, 4.16)
+com = Vector3(0, 0.458, 0.019)
+radius = 0.345
+wheelbase = 2.52
+track_width = 1.60478
+cockpit = Vector3(-0.39187, 1.25722, -0.324)
+hood = Vector3(0, 1.163, -1.241)
+kw = 258
+peak_torque = 444
+torque_curve = PackedFloat32Array(0.585, 0.745, 0.91, 1, 0.991, 0.927, 0.808)
+gears = PackedFloat32Array(3.004, 2.243, 1.707, 1.347, 1.056, 0.854)
+final_drive = 4.4178
+redline = 7480
+vmax = 246
+split = 0.465
+lsd = 0.595
+grip = PackedFloat32Array(1.142, 1.11002, 1.50744, 1.50744, 1.50744, 1.50744, 1.09632)
+stiffness = 51667
+damping = 5416
+roll_bar = 8835
+travel = 0.241
+downforce = 0.665
+drag = 0.439
+brake_bias = 0.592
+lock_deg = 42
+cylinders = 4
+timbre = 1.044
+turbo = true
+ride = 0.23

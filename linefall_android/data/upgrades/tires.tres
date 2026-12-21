@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="UpgradeSpec" format=3]
+
+[ext_resource type="Script" uid="uid://dy4u3o7bor53w" path="res://data/upgrade_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Шины"
+effect = 0.055
+units = "сцепление"
+key = "tires"

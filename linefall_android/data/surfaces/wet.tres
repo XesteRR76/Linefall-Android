@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SurfaceSpec" format=3]
+
+[ext_resource type="Script" uid="uid://cnlj410hcba20" path="res://data/surface_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Мокрый асфальт"
+grip = 0.897
+resistance = 0.02
+rolling_tone = 1.59
+dust = Color(0.72941, 0.83137, 0.85882, 1)

@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Pico"
+family = "Хот-хэтч"
+rank = "B 625"
+drive = "FWD"
+paint = Color(0.16078, 0.75686, 0.70588, 1)
+mass_kg = 1150
+size = Vector3(1.76, 1.46, 3.91)
+com = Vector3(0, 0.401, -0.035)
+radius = 0.318
+wheelbase = 2.51
+track_width = 1.52114
+cockpit = Vector3(-0.36784, 1.25053, -0.219)
+hood = Vector3(0, 1.112, -1.136)
+kw = 157
+peak_torque = 283
+torque_curve = PackedFloat32Array(0.585, 0.745, 0.91, 1, 0.991, 0.927, 0.808)
+gears = PackedFloat32Array(3.18, 2.09, 1.52, 1.19, 0.963, 0.808)
+final_drive = 4.1792
+redline = 6850
+vmax = 232
+split = 1
+lsd = 0.28
+grip = PackedFloat32Array(1.09, 1.05948, 1.0791, 1.0791, 1.0791, 1.0791, 1.0464)
+stiffness = 46313
+damping = 5036
+roll_bar = 13014
+travel = 0.171
+downforce = 0.24
+drag = 0.382
+brake_bias = 0.635
+lock_deg = 35.5
+cylinders = 4
+timbre = 1.09
+turbo = true
+ride = 0.176

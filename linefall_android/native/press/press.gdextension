@@ -1,0 +1,10 @@
+[configuration]
+entry_symbol = "linefall_press_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+windows.x86_64 = "res://native/press/LinefallPress.dll"
+linux.x86_64 = "res://native/press/liblinefallpress.linux.x86_64.so"
+android.arm64 = "res://native/press/liblinefallpress.android.arm64.so"
+android.x86_64 = "res://native/press/liblinefallpress.android.x86_64.so"

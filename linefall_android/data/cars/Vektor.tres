@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="CarSpec" format=3]
+
+[ext_resource type="Script" uid="uid://c4db46gq138sq" path="res://data/car_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+model = "Vektor"
+family = "Гипер-GT"
+rank = "X 950"
+drive = "AWD"
+paint = Color(1, 0.133, 0.333, 1)
+mass_kg = 1245
+size = Vector3(2.04, 1.28, 4.58)
+com = Vector3(0, 0.34, 0.03)
+radius = 0.347
+wheelbase = 2.66
+track_width = 1.71
+cockpit = Vector3(-0.40337, 1.13041, -0.199)
+hood = Vector3(0, 1.089, -1.116)
+kw = 605
+peak_torque = 810
+torque_curve = PackedFloat32Array(0.62, 0.78, 0.94, 1, 0.985, 0.95, 0.87)
+gears = PackedFloat32Array(3.45, 2.38, 1.78, 1.38, 1.11, 0.91, 0.76)
+final_drive = 4.25
+redline = 9100
+vmax = 362
+split = 0.35
+lsd = 0.68
+grip = PackedFloat32Array(1.45, 1.41, 1.31, 1.31, 1.24, 1.20, 1.36)
+stiffness = 78500
+damping = 7800
+roll_bar = 22400
+travel = 0.145
+downforce = 1.65
+drag = 0.34
+brake_bias = 0.60
+lock_deg = 38.0
+cylinders = 8
+timbre = 1.24
+turbo = true
+ride = 0.13

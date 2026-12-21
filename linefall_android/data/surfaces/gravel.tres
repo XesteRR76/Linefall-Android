@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="SurfaceSpec" format=3]
+
+[ext_resource type="Script" uid="uid://cnlj410hcba20" path="res://data/surface_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Гравий"
+grip = 0.706
+resistance = 0.058
+rolling_tone = 1.37
+dust = Color(0.72157, 0.64706, 0.55686, 1)
+loose = true

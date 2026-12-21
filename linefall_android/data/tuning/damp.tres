@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="TuningSpec" format=3]
+
+[ext_resource type="Script" uid="uid://cass6oi5irlce" path="res://data/tuning_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Амортизаторы"
+minimum = 0.64
+maximum = 1.36
+step = 0.04
+units = "×"
+key = "damp"
+standard = 1.0

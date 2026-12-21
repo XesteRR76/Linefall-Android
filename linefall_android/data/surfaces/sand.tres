@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="SurfaceSpec" format=3]
+
+[ext_resource type="Script" uid="uid://cnlj410hcba20" path="res://data/surface_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Песок"
+grip = 0.524
+resistance = 0.148
+rolling_tone = 0.71
+dust = Color(0.96078, 0.77255, 0.51373, 1)
+loose = true

@@ -1,0 +1,85 @@
+class_name Bindings
+extends RefCounted
+
+
+static func bind(action: String, keys: Array, buttons: Array = [], axes: Array = []) -> void :
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, 0.137)
+	for code: int in keys:
+		var e: = InputEventKey.new()
+		e.physical_keycode = code
+		InputMap.action_add_event(action, e)
+	for button: int in buttons:
+		var j: = InputEventJoypadButton.new()
+		j.button_index = button
+		InputMap.action_add_event(action, j)
+	for ax: Vector2 in axes:
+		var a: = InputEventJoypadMotion.new()
+		a.axis = int(ax.x)
+		a.axis_value = ax.y
+		InputMap.action_add_event(action, a)
+
+static func install() -> void :
+	bind("gas", [KEY_W, KEY_UP], [], [Vector2(JOY_AXIS_TRIGGER_RIGHT, 1)])
+	bind("stop_car", [KEY_S, KEY_DOWN], [], [Vector2(JOY_AXIS_TRIGGER_LEFT, 1)])
+	bind("left_car", [KEY_A, KEY_LEFT], [], [Vector2(JOY_AXIS_LEFT_X, -1)])
+	bind("right_car", [KEY_D, KEY_RIGHT], [], [Vector2(JOY_AXIS_LEFT_X, 1)])
+	bind("park_brake", [KEY_SPACE], [JOY_BUTTON_A])
+	bind("shift_up", [KEY_E], [JOY_BUTTON_B])
+	bind("shift_down", [KEY_Q], [JOY_BUTTON_X])
+	bind("camera", [KEY_C], [JOY_BUTTON_RIGHT_SHOULDER])
+	bind("rearview", [KEY_V], [JOY_BUTTON_RIGHT_STICK])
+	bind("beep", [KEY_H], [JOY_BUTTON_LEFT_STICK])
+	bind("lamps", [KEY_L], [JOY_BUTTON_DPAD_LEFT])
+	bind("reset_road", [KEY_R], [JOY_BUTTON_Y])
+	bind("boost", [KEY_SHIFT])
+	bind("restart_test", [KEY_T])
+	bind("fix_car", [KEY_F], [JOY_BUTTON_DPAD_UP])
+	bind("open_garage", [KEY_TAB, KEY_F1], [JOY_BUTTON_BACK])
+	bind("open_debug", [KEY_F2], [JOY_BUTTON_DPAD_DOWN])
+	bind("open_map", [KEY_M], [JOY_BUTTON_DPAD_RIGHT])
+	bind("open_photo", [KEY_P], [JOY_BUTTON_GUIDE])
+	bind("open_console", [KEY_QUOTELEFT, KEY_F10])
+	bind("pause_game", [KEY_ESCAPE], [JOY_BUTTON_START])
+	bind("speed_units", [KEY_U])
+	bind("toggle_fps", [KEY_F3])
+	bind("toggle_hud", [KEY_F4])
+	bind("look_l", [KEY_J], [], [Vector2(JOY_AXIS_RIGHT_X, -1)])
+	bind("look_r", [KEY_K], [], [Vector2(JOY_AXIS_RIGHT_X, 1)])
+	bind("look_u", [KEY_I], [], [Vector2(JOY_AXIS_RIGHT_Y, -1)])
+	bind("look_d", [KEY_COMMA], [], [Vector2(JOY_AXIS_RIGHT_Y, 1)])
+	bind("rewind", [KEY_Z], [JOY_BUTTON_LEFT_SHOULDER])
+	bind("snap", [KEY_ENTER, KEY_F12], [JOY_BUTTON_A])
+	bind("photo_up", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER])
+	bind("photo_down", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
+	bind("photo_fast", [KEY_SHIFT], [JOY_BUTTON_X])
+	bind("cancel_event", [KEY_BACKSPACE])
+	bind("switch_audio", [KEY_N])
+	bind("full_screen", [KEY_F11])
+	bind("nav_up", [KEY_UP, KEY_W], [JOY_BUTTON_DPAD_UP])
+	bind("nav_down", [KEY_DOWN, KEY_S], [JOY_BUTTON_DPAD_DOWN])
+	bind("nav_left", [KEY_LEFT, KEY_A], [JOY_BUTTON_DPAD_LEFT])
+	bind("nav_right", [KEY_RIGHT, KEY_D], [JOY_BUTTON_DPAD_RIGHT])
+	bind("tab_previous", [KEY_Q, KEY_PAGEUP], [JOY_BUTTON_LEFT_SHOULDER])
+	bind("tab_next", [KEY_E, KEY_PAGEDOWN], [JOY_BUTTON_RIGHT_SHOULDER])
+	bind("confirm", [KEY_ENTER, KEY_KP_ENTER], [JOY_BUTTON_A])
+	bind("back", [KEY_ESCAPE], [JOY_BUTTON_B, JOY_BUTTON_START])
+	bind("factory", [KEY_X], [JOY_BUTTON_X])
+	bind("go_here", [KEY_T], [JOY_BUTTON_Y])
+	bind("stage_photo", [KEY_SPACE], [JOY_BUTTON_RIGHT_STICK])
+	bind("apply_item", [KEY_SPACE], [JOY_BUTTON_Y])
+	bind("photo_less", [KEY_LEFT, KEY_MINUS], [JOY_BUTTON_DPAD_LEFT])
+	bind("photo_more", [KEY_RIGHT, KEY_EQUAL], [JOY_BUTTON_DPAD_RIGHT])
+	bind("photo_previous", [KEY_UP], [JOY_BUTTON_DPAD_UP])
+	bind("photo_next", [KEY_DOWN], [JOY_BUTTON_DPAD_DOWN])
+	bind("photo_ui", [KEY_F4], [JOY_BUTTON_Y])
+	bind("save_shortcut", [KEY_F5])
+	bind("menu_help", [KEY_F6])
+
+static func feed(driver: DriveCar) -> void :
+	driver.accelerator = Input.get_action_strength("gas")
+	driver.brake_key = Input.get_action_strength("stop_car")
+	driver.boost_key = Input.get_action_strength("boost")
+	var axis: = Input.get_axis("left_car", "right_car")
+	driver.wheel_input = axis * (0.62 + 0.38 * absf(axis))
+	driver.hand = Input.get_action_strength("park_brake")
