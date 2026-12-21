@@ -187,7 +187,7 @@ func nearby(p: Vector2) -> Array[Item]:
 func set_quality(level: int) -> void :
 	quality = level
 	shadow_quality = level > 0
-	radius = ([0.40, 0.65, 0.90] if OS.has_feature("mobile") else [0.64, 1.0, 1.34])[quality]
+	radius = ([0.24, 0.42, 0.65] if (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")) else [0.64, 1.0, 1.34])[quality]
 	paint.set_shader_parameter("reach", radius)
 	mineral.set_shader_parameter("reach", radius)
 	stonework.set_shader_parameter("reach", radius)
@@ -207,9 +207,9 @@ func update(dt: float, where: Vector3, wet: float, wind: float, level: int) -> v
 	if level != quality: set_quality(level)
 	tick -= dt
 	if tick <= 0:
-		tick = 0.22 if OS.has_feature("mobile") else 0.096
+		tick = 0.30 if (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")) else 0.096
 		refresh(where)
-	pump((3 if quality == 0 else 5) if OS.has_feature("mobile") else (7 if quality > 0 else 5))
+	pump((2 if quality == 0 else 4) if (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")) else (7 if quality > 0 else 5))
 
 func refresh(where: Vector3, instant: = false) -> void :
 	var p: = Vector2(where.x, where.z)
@@ -224,7 +224,7 @@ func refresh(where: Vector3, instant: = false) -> void :
 	pending.clear()
 	var wanted: Dictionary = {}
 	var close: Dictionary = {}
-	var near_scale: float = [0.48, 0.627, 0.89][quality]
+	var near_scale: float = ([0.34, 0.48, 0.72] if (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")) else [0.48, 0.627, 0.89])[quality]
 	var preload_distance: = PRELOAD_METRES if stride < 6.0 else PRELOAD_METRES + 6.0
 	for g: Item in nearby(p):
 		var sq: = g.pos.distance_squared_to(p)
@@ -359,10 +359,9 @@ func pump(maximum: int) -> void :
 					populate(g, m)
 				g.geometry.multimesh = m
 		g.last_quality = quality
-		var cast: = shadow_quality and (g.target == 2 or g.verge) and (g.id <= 12 or (g.id >= 19 and g.id < 28) or g.id >= 30)
-
-
-		var simple: = cast and g.target == 2 and (g.verge or (quality == 1 and g.id <= 11) or g.id >= 30)
+		var mob_g: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+		var cast: = shadow_quality and (not mob_g or quality == 2 or g.id <= 11) and (g.target == 2 or g.verge) and (g.id <= 12 or (g.id >= 19 and g.id < 28) or g.id >= 30)
+		var simple: = cast and (not mob_g or quality == 2) and g.target == 2 and (g.verge or (quality == 1 and g.id <= 11) or g.id >= 30)
 		if simple and not g.canopy:
 			var proxy: ArrayMesh = proxies[g.id] if g.variety.is_empty() else library[g.variety + "Far"]
 			var shadows: = previous

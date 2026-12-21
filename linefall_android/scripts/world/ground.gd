@@ -22,7 +22,7 @@ var pending: Array[Vector2i] = []
 var sync: = Mutex.new()
 var last_cell: = Vector2i(800, 800)
 var last_position: = Vector3.ZERO
-var active_radius: = 2
+var active_radius: = 1 if (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")) else 2
 var max_tiles: = 0
 var built: = 0
 var stitched: = 0
@@ -99,7 +99,7 @@ func setup(data: RoadAtlas, pos: Vector3, physics_only: = false) -> void :
 	ocean.layers = 5
 	var plane: = PlaneMesh.new()
 	plane.size = Vector2(384, 384)
-	var sea_res: = 95 if OS.has_feature("mobile") else 383
+	var sea_res: = 63 if (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")) else 383
 	plane.subdivide_depth = sea_res
 	plane.subdivide_width = sea_res
 	ocean.custom_aabb = AABB(Vector3(-9200, -3, -9200), Vector3(18400, 6, 18400))
@@ -202,7 +202,8 @@ func mount(key: Vector2i, arrays: Array, high: bool) -> MeshInstance3D:
 	node.name = ("Near" if high else "Range") + "_%s_%s" % [key.x, key.y]
 	node.material_override = material
 	node.position = Vector3(-2000 + key.x * CELL, 0, -2000 + key.y * CELL)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mob_t: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (high and not mob_t) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return node
 

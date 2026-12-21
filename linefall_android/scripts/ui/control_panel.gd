@@ -127,9 +127,9 @@ func adjust(dir: int) -> void :
 			match i:
 				0: w.set_quality(posmod(w.quality + dir, 3))
 				1:
-					var caps: = [30, 45, 60, 0]
+					var caps: = [30, 45, 60, 90, 120, 0]
 					var idx: = caps.find(int(p.fps_cap))
-					if idx < 0: idx = 1
+					if idx < 0: idx = 2
 					p.fps_cap = caps[posmod(idx + dir, caps.size())]
 					host.apply_fps_cap()
 				2:
@@ -139,7 +139,7 @@ func adjust(dir: int) -> void :
 						host.eco_active = false
 						host.set_render_scale(p.scale)
 					host.apply_fps_cap()
-				3: host.set_render_scale(clampf(snappedf(p.scale + dir * 0.05, 0.05), 0.50, 1.0))
+				3: host.set_render_scale(clampf(snappedf(p.scale + dir * 0.05, 0.05), 0.40, 1.0))
 				4:
 					if host.traffic.density > 0.001:
 						last_density = host.traffic.density
@@ -171,7 +171,16 @@ func adjust(dir: int) -> void :
 					if int(p.layout_preset) != 3:
 						p.custom_pos = {}
 						p.custom_layout = {}
-				3: p.btn_scale = clampf(snappedf(float(p.btn_scale) + dir * 0.05, 0.05), 0.70, 1.40)
+				3:
+					var old_sc: float = clampf(float(p.btn_scale), 0.70, 1.40)
+					var new_sc: float = clampf(snappedf(old_sc + dir * 0.05, 0.05), 0.70, 1.40)
+					p.btn_scale = new_sc
+					var ratio: float = new_sc / maxf(0.1, old_sc)
+					if p.get("custom_layout") is Dictionary and not p.custom_layout.is_empty():
+						for k: String in p.custom_layout.keys():
+							var arr: Variant = p.custom_layout[k]
+							if arr is Array and arr.size() >= 3:
+								arr[2] = clampf(float(arr[2]) * ratio, 0.50, 2.20)
 				4: p.btn_opacity = clampf(snappedf(float(p.btn_opacity) + dir * 0.05, 0.05), 0.30, 1.0)
 				5: p.steer_sens = clampf(snappedf(float(p.steer_sens) + dir * 0.1, 0.1), 0.50, 2.0)
 				6: p.swap_sides = not p.swap_sides
@@ -240,7 +249,7 @@ func draw() -> void :
 		h.txt(51, 725, "Настройки звука сохраняются автоматически.", 17, Sheet.PALE, Sheet.BOLD, 622)
 		h.txt(51, 759, "Автор игры: Cryptopiy — https://www.youtube.com/@cryptopiy_", 16, Sheet.ASH, Sheet.BOLD, 622)
 	elif mode == 6:
-		h.txt(51, 725, "Нажмите «Редактор кнопок», чтобы перетащить элементы пальцем.", 17, Sheet.PALE, Sheet.BOLD, 622)
+		h.txt(51, 725, "Тап — выбрать, тяните — двигать, угол / 2 пальца / ползунок — размер.", 17, Sheet.PALE, Sheet.BOLD, 622)
 		h.txt(51, 759, "Автор игры: Cryptopiy — https://www.youtube.com/@cryptopiy_", 16, Sheet.ASH, Sheet.BOLD, 622)
 	elif mode == 4 or mode == 5:
 		var renderer: = RenderingServer.get_current_rendering_method().to_upper()
@@ -248,7 +257,7 @@ func draw() -> void :
 		var eco_label: = " · ECO" if host.eco_active else ""
 		h.txt(51, 679, "%s · %d×%d · %s%s" % [renderer, dims.x, dims.y, h.fps_text, eco_label], 19, Sheet.AQUA, Sheet.BLACK, 622)
 		h.txt(51, 713, h.ms_text, 18, Sheet.PALE, Sheet.BOLD, 622)
-		h.txt(51, 759, "Если греется: 30–45 FPS, Авто-охлаждение и 60–75%.", 17, Sheet.PALE, Sheet.BOLD, 622)
+		h.txt(51, 759, "Для 60 FPS на 1.5K экранах: Лёгкая, 40–60%, Трафик 0–20%.", 17, Sheet.PALE, Sheet.BOLD, 622)
 		h.txt(51, 789, "Автор игры: Cryptopiy — https://www.youtube.com/@cryptopiy_", 16, Sheet.ASH, Sheet.BOLD, 622)
 	h.footer([["↑ ↓", "Выбор"], ["← →", "Изменить"], ["Q E", "Вкладки"], ["ENTER", "Применить", "confirm"], ["ESC", "Назад", "back"]])
 

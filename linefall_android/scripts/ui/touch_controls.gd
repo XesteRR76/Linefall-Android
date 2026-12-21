@@ -48,11 +48,14 @@ var gyro_zero: float = 0.0
 # Standoff 2-style HUD editor state
 var editing: bool = false
 var selected_group: String = "gas"
-var editor_drag_mode: String = "" # "", "move", "resize", "slider_size", "slider_alpha"
+var editor_drag_mode: String = "" # "", "move", "resize", "pinch", "slider_size", "slider_alpha"
 var editor_pointer_id: int = -999
 var drag_offset := Vector2.ZERO
 var resize_start_pos := Vector2.ZERO
 var resize_start_scale: float = 1.0
+var _resize_sign := Vector2.ONE
+var _editor_touches: Dictionary = {}
+var _pinch_start_dist: float = 1.0
 var _backup_layout: Dictionary = {}
 var _backup_preset: int = 0
 var _panel_rect := Rect2()
@@ -85,6 +88,7 @@ func start_editor() -> void:
 	selected_group = "gas"
 	editor_drag_mode = ""
 	editor_pointer_id = -999
+	_editor_touches.clear()
 	if is_instance_valid(hud) and hud.mode != "drive":
 		hud.change("drive")
 	get_tree().paused = true
@@ -98,6 +102,7 @@ func stop_editor(save_now: bool) -> void:
 	editing = false
 	editor_drag_mode = ""
 	editor_pointer_id = -999
+	_editor_touches.clear()
 	if save_now and is_instance_valid(host):
 		host.save_game()
 		host.say("HUD СОХРАНЁН", "Настройки кнопок применены")
@@ -325,53 +330,67 @@ func _rebuild_layout() -> void:
 		["photo", 76.0, "ФОТО", "tap_photo", FG],
 	]
 	for item in top_items:
-		var iw: float = float(item[1]) * dp
-		var def_p := Vector2(right_x - iw * 0.5, qy)
-		right_x -= iw + qg
-		var ci := _get_item_cfg(str(item[0]), def_p)
-		var rw_i: float = iw * (ci.scale / maxf(0.1, base_sc)) if not _layout_dict().has(str(item[0])) else iw * ci.scale
-		var rh_i: float = qh * (ci.scale / maxf(0.1, base_sc)) if not _layout_dict().has(str(item[0])) else qh * ci.scale
-		buttons.append(_btn(str(item[0]), Rect2(ci.pos.x - rw_i * 0.5, ci.pos.y - rh_i * 0.5, rw_i, rh_i), str(item[2]), str(item[3]), item[4], str(item[0]) == "cruise" and auto_gas, false, str(item[0]), def_p, ci.scale, ci.opacity))
+		var s_def: float = clampf(base_sc, 0.70, 1.20)
+		var iw_s: float = float(item[1]) * dp * s_def
+		var def_p := Vector2(right_x - iw_s * 0.5, qy)
+		right_x -= iw_s + qg
+		var key_i: String = str(item[0])
+		var ci := _get_item_cfg(key_i, def_p)
+		var s_i: float = clampf(ci.scale, 0.50, 2.20) if _layout_dict().has(key_i) else s_def
+		var rw_i: float = float(item[1]) * dp * s_i
+		var rh_i: float = qh * s_i
+		buttons.append(_btn(key_i, Rect2(ci.pos.x - rw_i * 0.5, ci.pos.y - rh_i * 0.5, rw_i, rh_i), str(item[2]), str(item[3]), item[4], key_i == "cruise" and auto_gas, false, key_i, def_p, s_i, ci.opacity))
 
 	last_retry = hud.retry_available() if hud.has_method("retry_available") else false
 	if last_retry or editing:
-		var def_rt := Vector2(w - 26.0 * dp - 93.0 * dp, qy + qh + 12.0 * dp)
+		var s_rt_def: float = clampf(base_sc, 0.70, 1.20)
+		var def_rt := Vector2(w - 26.0 * dp - 93.0 * dp * s_rt_def, qy + qh * s_rt_def * 0.5 + 12.0 * dp + 25.0 * dp * s_rt_def)
 		var crt := _get_item_cfg("retry", def_rt)
-		var rt_w: float = 186.0 * dp * (crt.scale if _layout_dict().has("retry") else 1.0)
-		var rt_h: float = 50.0 * dp * (crt.scale if _layout_dict().has("retry") else 1.0)
-		buttons.append(_btn("retry", Rect2(crt.pos.x - rt_w * 0.5, crt.pos.y - rt_h * 0.5, rt_w, rt_h), "↺ ПОВТОР", "tap_retry", Color("ffcd5e"), false, false, "retry", def_rt, crt.scale, crt.opacity))
+		var s_rt: float = clampf(crt.scale, 0.50, 2.20) if _layout_dict().has("retry") else s_rt_def
+		var rt_w: float = 186.0 * dp * s_rt
+		var rt_h: float = 50.0 * dp * s_rt
+		buttons.append(_btn("retry", Rect2(crt.pos.x - rt_w * 0.5, crt.pos.y - rt_h * 0.5, rt_w, rt_h), "↺ ПОВТОР", "tap_retry", Color("ffcd5e"), false, false, "retry", def_rt, s_rt, crt.opacity))
 
 	# Build Standoff 2-style floating inspector panel when editing
 	if editing:
 		var sel_rect := _selected_bounds()
 		if sel_rect.size.x > 1.0:
-			_resize_handle = Rect2(sel_rect.end.x - 20.0 * dp, sel_rect.end.y - 20.0 * dp, 40.0 * dp, 40.0 * dp)
-		var pw: float = minf(w - 32.0 * dp, 760.0 * dp)
-		var ph: float = 178.0 * dp
+			# Place resize handle on the corner facing inward toward screen center so it's never trapped at a screen edge
+			var hx_left: bool = sel_rect.get_center().x > w * 0.5
+			var hy_top: bool = sel_rect.get_center().y > h * 0.5
+			_resize_sign = Vector2(-1.0 if hx_left else 1.0, -1.0 if hy_top else 1.0)
+			var corner := Vector2(sel_rect.position.x if hx_left else sel_rect.end.x, sel_rect.position.y if hy_top else sel_rect.end.y)
+			var hs: float = 48.0 * dp
+			var rx: float = clampf(corner.x - hs * 0.5, 6.0 * dp, w - hs - 6.0 * dp)
+			var ry: float = clampf(corner.y - hs * 0.5, 6.0 * dp, h - hs - 6.0 * dp)
+			_resize_handle = Rect2(rx, ry, hs, hs)
+		var pw: float = minf(w - 28.0 * dp, 800.0 * dp)
+		var ph: float = 206.0 * dp
 		var px: float = (w - pw) * 0.5
 		# Smart flip: put panel at bottom if selected button is in top half, else top
-		var py: float = (h - ph - 20.0 * dp) if sel_rect.get_center().y < h * 0.48 else 22.0 * dp
+		var py: float = (h - ph - 18.0 * dp) if sel_rect.get_center().y < h * 0.48 else 18.0 * dp
 		_panel_rect = Rect2(px, py, pw, ph)
 		var row_y1: float = py + 44.0 * dp
-		var row_y2: float = py + 88.0 * dp
-		var row_y3: float = py + 128.0 * dp
+		var row_y2: float = py + 98.0 * dp
+		var row_y3: float = py + 150.0 * dp
+		var row_h: float = 46.0 * dp
 		var lbl_w: float = 112.0 * dp
-		var pm_w: float = 44.0 * dp
+		var pm_w: float = 56.0 * dp
 		var sl_x: float = px + lbl_w + pm_w + 14.0 * dp
 		var sl_w: float = pw - lbl_w - pm_w * 2.0 - 46.0 * dp
 		_panel_controls = [
-			{"id": "sz_dec", "rect": Rect2(px + lbl_w + 6.0 * dp, row_y1, pm_w, 34.0 * dp), "label": "−"},
-			{"id": "sl_size", "rect": Rect2(sl_x, row_y1, sl_w, 34.0 * dp), "label": ""},
-			{"id": "sz_inc", "rect": Rect2(sl_x + sl_w + 8.0 * dp, row_y1, pm_w, 34.0 * dp), "label": "+"},
-			{"id": "op_dec", "rect": Rect2(px + lbl_w + 6.0 * dp, row_y2, pm_w, 34.0 * dp), "label": "−"},
-			{"id": "sl_alpha", "rect": Rect2(sl_x, row_y2, sl_w, 34.0 * dp), "label": ""},
-			{"id": "op_inc", "rect": Rect2(sl_x + sl_w + 8.0 * dp, row_y2, pm_w, 34.0 * dp), "label": "+"},
+			{"id": "sz_dec", "rect": Rect2(px + lbl_w + 6.0 * dp, row_y1, pm_w, row_h), "label": "−"},
+			{"id": "sl_size", "rect": Rect2(sl_x, row_y1, sl_w, row_h), "label": ""},
+			{"id": "sz_inc", "rect": Rect2(sl_x + sl_w + 8.0 * dp, row_y1, pm_w, row_h), "label": "+"},
+			{"id": "op_dec", "rect": Rect2(px + lbl_w + 6.0 * dp, row_y2, pm_w, row_h), "label": "−"},
+			{"id": "sl_alpha", "rect": Rect2(sl_x, row_y2, sl_w, row_h), "label": ""},
+			{"id": "op_inc", "rect": Rect2(sl_x + sl_w + 8.0 * dp, row_y2, pm_w, row_h), "label": "+"},
 		]
 		var bw_e: float = (pw - 52.0 * dp) / 4.0
-		_panel_controls.append({"id": "ed_save", "rect": Rect2(px + 14.0 * dp, row_y3, bw_e, 40.0 * dp), "label": "СОХРАНИТЬ", "accent": LIME, "solid": true})
-		_panel_controls.append({"id": "ed_reset_one", "rect": Rect2(px + 22.0 * dp + bw_e, row_y3, bw_e, 40.0 * dp), "label": "СБРОС КНОПКИ", "accent": AQUA, "solid": false})
-		_panel_controls.append({"id": "ed_reset_all", "rect": Rect2(px + 30.0 * dp + bw_e * 2.0, row_y3, bw_e, 40.0 * dp), "label": "СБРОС ВСЁ", "accent": PEEL, "solid": false})
-		_panel_controls.append({"id": "ed_cancel", "rect": Rect2(px + 38.0 * dp + bw_e * 3.0, row_y3, bw_e, 40.0 * dp), "label": "ОТМЕНА", "accent": FG, "solid": false})
+		_panel_controls.append({"id": "ed_save", "rect": Rect2(px + 14.0 * dp, row_y3, bw_e, 44.0 * dp), "label": "СОХРАНИТЬ", "accent": LIME, "solid": true})
+		_panel_controls.append({"id": "ed_reset_one", "rect": Rect2(px + 22.0 * dp + bw_e, row_y3, bw_e, 44.0 * dp), "label": "СБРОС КНОПКИ", "accent": AQUA, "solid": false})
+		_panel_controls.append({"id": "ed_reset_all", "rect": Rect2(px + 30.0 * dp + bw_e * 2.0, row_y3, bw_e, 44.0 * dp), "label": "СБРОС ВСЁ", "accent": PEEL, "solid": false})
+		_panel_controls.append({"id": "ed_cancel", "rect": Rect2(px + 38.0 * dp + bw_e * 3.0, row_y3, bw_e, 44.0 * dp), "label": "ОТМЕНА", "accent": FG, "solid": false})
 
 	queue_redraw()
 
@@ -545,7 +564,7 @@ func _handle_editor_press(pos: Vector2, pid: int) -> bool:
 	# 1. Floating inspector panel buttons / sliders
 	for c: Dictionary in _panel_controls:
 		var r: Rect2 = c.rect
-		if r.grow(4.0 * dp).has_point(pos):
+		if r.grow(10.0 * dp).has_point(pos):
 			var cid: String = str(c.id)
 			var cfg := _ensure_selected_cfg()
 			match cid:
@@ -587,7 +606,7 @@ func _handle_editor_press(pos: Vector2, pid: int) -> bool:
 		return true
 
 	# 2. Corner resize handle on selected button
-	if _resize_handle.size.x > 1.0 and _resize_handle.grow(10.0 * dp).has_point(pos):
+	if _resize_handle.size.x > 1.0 and _resize_handle.grow(14.0 * dp).has_point(pos):
 		var cfg := _ensure_selected_cfg()
 		editor_drag_mode = "resize"
 		editor_pointer_id = pid
@@ -618,7 +637,8 @@ func _handle_editor_drag(pos: Vector2, pid: int) -> bool:
 		_set_item_cfg(selected_group, pos + drag_offset, cfg.scale, cfg.opacity)
 		_rebuild_layout()
 	elif editor_drag_mode == "resize":
-		var delta: float = ((pos.x - resize_start_pos.x) + (pos.y - resize_start_pos.y)) / (200.0 * dp)
+		var d := (pos - resize_start_pos) * _resize_sign
+		var delta: float = (d.x + d.y) / (180.0 * dp)
 		_set_item_cfg(selected_group, cfg.pos, clampf(resize_start_scale + delta, 0.50, 2.20), cfg.opacity)
 		_rebuild_layout()
 	elif editor_drag_mode == "slider_size":
@@ -637,23 +657,47 @@ func _input(event: InputEvent) -> void:
 	if editing:
 		if event is InputEventScreenTouch:
 			if event.pressed:
-				_handle_editor_press(event.position, event.index)
-			elif event.index == editor_pointer_id:
-				editor_drag_mode = ""
-				editor_pointer_id = -999
+				_editor_touches[event.index] = event.position
+				if _editor_touches.size() == 2 and editor_drag_mode not in ["slider_size", "slider_alpha"] and not _panel_rect.has_point(event.position):
+					var pts := _editor_touches.values()
+					_pinch_start_dist = maxf(24.0 * dp, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
+					resize_start_scale = _ensure_selected_cfg().scale
+					editor_drag_mode = "pinch"
+					editor_pointer_id = -999
+				else:
+					_handle_editor_press(event.position, event.index)
+			else:
+				_editor_touches.erase(event.index)
+				if editor_drag_mode == "pinch" and _editor_touches.size() < 2:
+					editor_drag_mode = ""
+					editor_pointer_id = -999
+				elif event.index == editor_pointer_id:
+					editor_drag_mode = ""
+					editor_pointer_id = -999
 			get_viewport().set_input_as_handled()
 		elif event is InputEventScreenDrag:
-			_handle_editor_drag(event.position, event.index)
+			_editor_touches[event.index] = event.position
+			if editor_drag_mode == "pinch" and _editor_touches.size() >= 2:
+				var pts := _editor_touches.values()
+				var dist: float = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+				var cfg := _ensure_selected_cfg()
+				_set_item_cfg(selected_group, cfg.pos, clampf(resize_start_scale * (dist / maxf(1.0, _pinch_start_dist)), 0.50, 2.20), cfg.opacity)
+				_rebuild_layout()
+			else:
+				_handle_editor_drag(event.position, event.index)
 			get_viewport().set_input_as_handled()
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				_handle_editor_press(event.position, -1)
-			elif editor_pointer_id == -1:
-				editor_drag_mode = ""
-				editor_pointer_id = -999
+			# Ignore touch-emulated mouse events so they don't double-tap +/- or clobber editor_pointer_id!
+			if event.device != InputEvent.DEVICE_ID_EMULATION:
+				if event.pressed:
+					_handle_editor_press(event.position, -1)
+				elif editor_pointer_id == -1:
+					editor_drag_mode = ""
+					editor_pointer_id = -999
 			get_viewport().set_input_as_handled()
 		elif event is InputEventMouseMotion:
-			_handle_editor_drag(event.position, -1)
+			if event.device != InputEvent.DEVICE_ID_EMULATION:
+				_handle_editor_drag(event.position, -1)
 			get_viewport().set_input_as_handled()
 		return
 
@@ -779,19 +823,21 @@ func _draw() -> void:
 		var sb := _selected_bounds()
 		if sb.size.x > 1.0:
 			draw_rect(sb.grow(4.0 * dp), LIME, false, 2.5 * dp)
-			# Corner resize grip handle (geometric diagonal double-arrow; font lacks U+2922)
-			draw_style_box(_style(LIME, INK, 2, roundi(10.0 * dp)), _resize_handle)
+			# Corner resize grip handle (geometric diagonal double-arrow matching inward corner)
+			draw_style_box(_style(LIME, INK, 2, roundi(12.0 * dp)), _resize_handle)
 			var hc := _resize_handle.get_center()
-			var off := 9.0 * dp
-			var arm := 6.5 * dp
-			var lw := 2.8 * dp
-			var p0 := hc + Vector2(-off, -off)
-			var p1 := hc + Vector2(off, off)
+			var off := 10.5 * dp
+			var arm := 7.5 * dp
+			var lw := 3.0 * dp
+			var sx := _resize_sign.x
+			var sy := _resize_sign.y
+			var p0 := hc + Vector2(-off * sx, -off * sy)
+			var p1 := hc + Vector2(off * sx, off * sy)
 			draw_line(p0, p1, INK, lw, true)
-			draw_line(p0, p0 + Vector2(arm, 0.0), INK, lw, true)
-			draw_line(p0, p0 + Vector2(0.0, arm), INK, lw, true)
-			draw_line(p1, p1 + Vector2(-arm, 0.0), INK, lw, true)
-			draw_line(p1, p1 + Vector2(0.0, -arm), INK, lw, true)
+			draw_line(p0, p0 + Vector2(arm * sx, 0.0), INK, lw, true)
+			draw_line(p0, p0 + Vector2(0.0, arm * sy), INK, lw, true)
+			draw_line(p1, p1 + Vector2(-arm * sx, 0.0), INK, lw, true)
+			draw_line(p1, p1 + Vector2(0.0, -arm * sy), INK, lw, true)
 
 		# Floating Standoff 2-style inspector panel
 		draw_style_box(_style(PANEL_BG, Color(LIME.r, LIME.g, LIME.b, 0.7), 2, roundi(14.0 * dp)), _panel_rect)
@@ -799,21 +845,21 @@ func _draw() -> void:
 		var gtitle: String = str(GROUP_TITLES.get(selected_group, selected_group.to_upper()))
 		var hdr := "%s   ·   РАЗМЕР %d%%   ·   ПРОЗР. %d%%" % [gtitle, roundi(cfg.scale * 100.0), roundi(cfg.opacity * 100.0)]
 		draw_string(BLACK_FONT, Vector2(_panel_rect.position.x + 18.0 * dp, _panel_rect.position.y + 28.0 * dp), hdr, HORIZONTAL_ALIGNMENT_LEFT, _panel_rect.size.x - 36.0 * dp, roundi(17.0 * dp), LIME)
-		draw_string(BLACK_FONT, Vector2(_panel_rect.position.x + 18.0 * dp, _panel_rect.position.y + 68.0 * dp), "РАЗМЕР", HORIZONTAL_ALIGNMENT_LEFT, 108.0 * dp, roundi(15.0 * dp), FG)
-		draw_string(BLACK_FONT, Vector2(_panel_rect.position.x + 18.0 * dp, _panel_rect.position.y + 112.0 * dp), "ПРОЗР.", HORIZONTAL_ALIGNMENT_LEFT, 108.0 * dp, roundi(15.0 * dp), FG)
+		draw_string(BLACK_FONT, Vector2(_panel_rect.position.x + 18.0 * dp, _panel_rect.position.y + 73.0 * dp), "РАЗМЕР", HORIZONTAL_ALIGNMENT_LEFT, 108.0 * dp, roundi(15.0 * dp), FG)
+		draw_string(BLACK_FONT, Vector2(_panel_rect.position.x + 18.0 * dp, _panel_rect.position.y + 127.0 * dp), "ПРОЗР.", HORIZONTAL_ALIGNMENT_LEFT, 108.0 * dp, roundi(15.0 * dp), FG)
 
 		for c: Dictionary in _panel_controls:
 			var r: Rect2 = c.rect
 			var cid: String = str(c.id)
 			if cid == "sl_size" or cid == "sl_alpha":
 				var t: float = clampf((cfg.scale - 0.50) / 1.70, 0.0, 1.0) if cid == "sl_size" else clampf((cfg.opacity - 0.20) / 0.80, 0.0, 1.0)
-				var track := Rect2(r.position.x, r.get_center().y - 5.0 * dp, r.size.x, 10.0 * dp)
-				draw_style_box(_style(Color("203647"), Color("3e5f76"), 1, roundi(5.0 * dp)), track)
+				var track := Rect2(r.position.x, r.get_center().y - 6.0 * dp, r.size.x, 12.0 * dp)
+				draw_style_box(_style(Color("203647"), Color("3e5f76"), 1, roundi(6.0 * dp)), track)
 				var fill_t := Rect2(track.position.x, track.position.y, track.size.x * t, track.size.y)
-				draw_style_box(_style(LIME if cid == "sl_size" else AQUA, Color(0, 0, 0, 0), 0, roundi(5.0 * dp)), fill_t)
+				draw_style_box(_style(LIME if cid == "sl_size" else AQUA, Color(0, 0, 0, 0), 0, roundi(6.0 * dp)), fill_t)
 				var kx: float = track.position.x + track.size.x * t
-				var knob := Rect2(kx - 14.0 * dp, r.get_center().y - 14.0 * dp, 28.0 * dp, 28.0 * dp)
-				draw_style_box(_style(FG, INK, 2, roundi(14.0 * dp)), knob)
+				var knob := Rect2(kx - 16.0 * dp, r.get_center().y - 16.0 * dp, 32.0 * dp, 32.0 * dp)
+				draw_style_box(_style(FG, INK, 2, roundi(16.0 * dp)), knob)
 			elif cid in ["sz_dec", "sz_inc", "op_dec", "op_inc"]:
 				draw_style_box(_style(Color("1c3548"), Color(ICE.r, ICE.g, ICE.b, 0.55), 1, roundi(8.0 * dp)), r)
 				draw_string(BLACK_FONT, Vector2(r.position.x, r.get_center().y + 7.0 * dp), str(c.label), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, roundi(22.0 * dp), FG)

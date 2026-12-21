@@ -119,24 +119,31 @@ func packed(key: String, folder: String = "props", portion: String = "") -> Arra
 	return result
 
 func single(parent: Node3D, key: String, pose: Transform3D, reach: float = 380, folder: String = "props", portion: String = "") -> MeshInstance3D:
+	var is_mobile: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+	var eff_reach: float = maxf(reach * 0.52, minf(reach, 450.0)) if (is_mobile and reach > 900.0) else (reach * 0.52 if is_mobile else reach)
 	var item: = MeshInstance3D.new()
 	item.mesh = packed(key, folder, portion)
 	item.layers = 9
 	item.name = key
 	item.transform = pose
-	item.visibility_range_end = reach
-	item.visibility_range_end_margin = reach * 0.067
+	item.visibility_range_end = eff_reach
+	item.visibility_range_end_margin = eff_reach * 0.067
+	if is_mobile and eff_reach < 180.0:
+		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(item)
 	return item
 
 func batch(parent: Node3D, key: String, poses: Array, reach: float = 420, cast_shadows: = true, folder: String = "props", colors: PackedColorArray = PackedColorArray(), attributes: Dictionary = {}) -> MultiMeshInstance3D:
 	if poses.is_empty(): return null
+	var is_mobile: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+	var eff_reach: float = maxf(reach * 0.52, minf(reach, 450.0)) if (is_mobile and reach > 900.0) else (reach * 0.52 if is_mobile else reach)
 	var group: = MultiMeshInstance3D.new()
 	group.name = key + "Group"
 	if not key.begins_with("Walk") and not key.ends_with("Trim"): group.layers = 9
-	group.visibility_range_end = reach
-	group.visibility_range_end_margin = reach * 0.0625
-	group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	group.visibility_range_end = eff_reach
+	group.visibility_range_end_margin = eff_reach * 0.0625
+	var shadow_skip: bool = is_mobile and (eff_reach < 160.0 or key in ["Barrier", "Post", "Drain", "Reflectors", "Yield", "Chevron", "SpeedDisc", "TunnelRib", "Cable", "PowerLine", "RanchRail"])
+	group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (cast_shadows and not shadow_skip) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mult: = MultiMesh.new()
 	mult.transform_format = MultiMesh.TRANSFORM_3D
 	if Motors.shapes.has(key) and attributes.is_empty():

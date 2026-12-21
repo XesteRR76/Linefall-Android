@@ -199,10 +199,10 @@ func vibrate(ms: int) -> void :
 		Input.vibrate_handheld(ms)
 
 func effective_scale() -> float:
-	return clampf(float(profile.prefs.scale) - auto_scale_drop, 0.50, 1.0)
+	return clampf(float(profile.prefs.scale) - auto_scale_drop, 0.40, 1.0)
 
 func set_render_scale(v: float) -> void :
-	profile.prefs.scale = clampf(v, 0.50, 1.0)
+	profile.prefs.scale = clampf(v, 0.40, 1.0)
 	auto_scale_drop = 0.0
 	eco_active = false
 	get_viewport().scaling_3d_scale = effective_scale()
@@ -546,10 +546,12 @@ func _process(dt: float) -> void :
 			var target_ms: float = 1000.0 / float(cap if cap > 0 else 60)
 			if avg_ms > target_ms * 1.18:
 				_cool_streak = 0
-				auto_scale_drop = minf(0.25, auto_scale_drop + 0.06)
-				eco_active = true
-				get_viewport().scaling_3d_scale = effective_scale()
-				apply_fps_cap()
+				if effective_scale() > 0.41:
+					auto_scale_drop = minf(0.45, auto_scale_drop + 0.06)
+					get_viewport().scaling_3d_scale = effective_scale()
+				else:
+					eco_active = true
+					apply_fps_cap()
 			elif avg_ms < target_ms * 0.80:
 				_cool_streak += 1
 				if _cool_streak >= 3 and (auto_scale_drop > 0.0 or eco_active):
@@ -566,4 +568,4 @@ func _process(dt: float) -> void :
 			_frame_count = 0
 			_gov_timer = 0.0
 	if is_instance_valid(camera):
-		camera.far = (2600.0 if weather.quality == 0 else (3600.0 if weather.quality == 1 else 4800.0)) if OS.has_feature("mobile") else 5900.0
+		camera.far = (1600.0 if weather.quality == 0 else (2400.0 if weather.quality == 1 else 3600.0)) if (OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")) else 5900.0

@@ -94,12 +94,14 @@ func setup(lots, art: ArtBank, groves: Groves) -> void :
 			elif key.begins_with("Trade"): reach = 91.0
 			elif key.begins_with("Bistro") or key in ["Terrace", "Canvas", "Shade", "LowFence", "MarketShade", "Cloth", "Stud", "Board", "FirePlug", "Crate", "TreeGuard", "Settee", "Trough", "Terra", "PublicBin", "BoxPost"]: reach = 134.0
 			elif key.begins_with("Line") or key.begins_with("Wire"): reach = 241.0
+			var mob_d: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+			var no_mob_sh: bool = mob_d and (key.begins_with("Bistro") or key in ["Terrace", "Canvas", "Shade", "LowFence", "MarketShade", "Cloth", "Stud", "Board", "FirePlug", "Crate", "TreeGuard", "Settee", "Trough", "Terra", "PublicBin", "BoxPost"])
 			for area: Vector2i in groups[key]:
 				if key == "Terrace":
-					var patios: = bank.batch(root, key, groups[key][area], reach, true, "props", PackedColorArray(), footing)
+					var patios: = bank.batch(root, key, groups[key][area], reach, not mob_d, "props", PackedColorArray(), footing)
 					patios.extra_cull_margin = 0.15
 				else:
-					bank.batch(root, key, groups[key][area], reach, not (key.begins_with("Walk") or key.begins_with("Drift")))
+					bank.batch(root, key, groups[key][area], reach, not (no_mob_sh or key.begins_with("Walk") or key.begins_with("Drift")))
 		groups.clear()
 	print("Urban quarters / ", data.items.size(), " placements / ", data.barriers.size(), " fixtures / ", data.lights.size(), " light anchors")
 	data.clear()

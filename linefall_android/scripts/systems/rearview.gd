@@ -75,7 +75,8 @@ func reframe(id: String) -> void :
 func _process(dt: float) -> void :
 	if not target or not is_instance_valid(host) or not host.loaded: return
 	var body: DriveCar = host.driver
-	var enable: bool = is_instance_valid(body) and body.shell.cockpit and not host.camera.orbit and not host.camera.photo and not body.disabled
+	var is_mobile: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+	var enable: bool = is_instance_valid(body) and body.shell.cockpit and not host.camera.orbit and not host.camera.photo and not body.disabled and (not is_mobile or host.weather.quality > 0)
 	if not enable:
 		if not lenses.is_empty(): detach()
 		return
@@ -89,7 +90,6 @@ func _process(dt: float) -> void :
 		if lenses.has(id): lenses[id].visible = not shell.lost.has(id) and shell.damage < 1.0
 	var quality: int = host.weather.quality
 	elapsed += dt
-	var is_mobile: = OS.has_feature("mobile")
 	var period: float = ([0.125, 0.0667, 0.0333] if is_mobile else [0.0667, 0.0333, 0.01666])[quality]
 	if elapsed < period: return
 	elapsed = fmod(elapsed, period)

@@ -9,6 +9,7 @@ var scarp: ShaderMaterial
 var briar: ShaderMaterial
 
 func build() -> void :
+	var is_mobile: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
 	build_spray()
 	var lib: = preload("res://scripts/world/mesh_library.gd").read("headland")
 	rock = preload("res://scripts/world/finishes.gd").create(preload("res://shaders/escarp.gdshader"))
@@ -30,7 +31,7 @@ func build() -> void :
 			bluff.mesh = islands["bank" + str(index)]
 			bluff.layers = 5
 			bluff.material_override = mineral
-			bluff.visibility_range_end = 1860.0
+			bluff.visibility_range_end = 1100.0 if is_mobile else 1860.0
 			bluff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(bluff)
 			var shrubs: = MultiMesh.new()
@@ -42,7 +43,7 @@ func build() -> void :
 			cover.layers = 5
 			cover.multimesh = shrubs
 			cover.material_override = briar
-			cover.visibility_range_end = 932.0
+			cover.visibility_range_end = 420.0 if is_mobile else 932.0
 			cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(cover)
 	var raw: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/world/cliff_faces.json"))
@@ -62,6 +63,15 @@ func build() -> void :
 				frame.origin.y -= 5.0
 			frame.basis = frame.basis.orthonormalized().scaled_local(dim)
 			var detail: = clampf(84.0 + 13.5 * w, 138.0, 575.0) if int(line[12]) == 0 else 109.0
+			if is_mobile:
+				var item: = MeshInstance3D.new()
+				item.layers = 5
+				item.mesh = stacks["low" + str(variant)]
+				item.transform = frame
+				item.visibility_range_end = 560.0
+				item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(item)
+				continue
 			for i in 2:
 				var item: = MeshInstance3D.new()
 				item.layers = 5
@@ -75,15 +85,28 @@ func build() -> void :
 		var radius: = clampf(frame.basis.x.length(), 0.55, 2.4)
 		var near_end: = 76.0 + radius * 23.0
 		var mid_end: = 174.0 + radius * 90.0
-		for i in 3:
-			var item: = MeshInstance3D.new()
-			item.layers = 5
-			item.mesh = [near, mid, far][i]
-			item.transform = frame
-			item.visibility_range_begin = [0.0, near_end, mid_end][i]
-			item.visibility_range_end = [near_end, mid_end, 680.0 + radius * 210.0][i]
-			if i == 2: item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(item)
+		if is_mobile:
+			var m_mid: = mid_end * 0.65
+			var m_far: = (680.0 + radius * 210.0) * 0.58
+			for i in 2:
+				var item: = MeshInstance3D.new()
+				item.layers = 5
+				item.mesh = mid if i == 0 else far
+				item.transform = frame
+				item.visibility_range_begin = 0.0 if i == 0 else m_mid
+				item.visibility_range_end = m_mid if i == 0 else m_far
+				item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(item)
+		else:
+			for i in 3:
+				var item: = MeshInstance3D.new()
+				item.layers = 5
+				item.mesh = [near, mid, far][i]
+				item.transform = frame
+				item.visibility_range_begin = [0.0, near_end, mid_end][i]
+				item.visibility_range_end = [near_end, mid_end, 680.0 + radius * 210.0][i]
+				if i == 2: item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(item)
 		if int(line[12]) == 1:
 			for p: Vector3 in coarse:
 				p.z -= smoothstep(14.1, 20.87, absf(p.x)) * 4.44 + smoothstep(6.5, 9.97, p.y) * 3.11
@@ -180,9 +203,11 @@ func build_cuttings(collision: PackedVector3Array) -> void :
 		bins[cell].append(frame)
 		if int(p[12]) == 1:
 			collision.append_array(frame * contacts)
+	var is_mobile: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
 	for cell: Vector3i in bins:
 		var centre: = (Vector3(cell) + Vector3.ONE * 0.5) * 57.0
 		for i in 3:
+			if is_mobile and i == 0: continue
 			var mm: = MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = models[i]
@@ -195,13 +220,15 @@ func build_cuttings(collision: PackedVector3Array) -> void :
 			item.layers = 5
 			item.multimesh = mm
 			item.position = centre
-			item.visibility_range_begin = [0.0, 54.0, 162.0][i]
-			item.visibility_range_end = [54.0, 162.0, 734.0][i]
-
-
+			if is_mobile:
+				item.visibility_range_begin = 0.0 if i == 1 else 120.0
+				item.visibility_range_end = 120.0 if i == 1 else 420.0
+			else:
+				item.visibility_range_begin = [0.0, 54.0, 162.0][i]
+				item.visibility_range_end = [54.0, 162.0, 734.0][i]
 			item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(item)
-			if i == 2:
+			if i == 2 and not is_mobile:
 				var proxy: = MultiMeshInstance3D.new()
 				proxy.layers = 5
 				proxy.position = centre

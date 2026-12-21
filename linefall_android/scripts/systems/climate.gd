@@ -129,8 +129,8 @@ func setup(ground: Landscape, road: Roadworks) -> void :
 	diffuse_return.light_specular = 0.0
 	diffuse_return.shadow_enabled = false
 	add_child(diffuse_return)
-	var is_mobile: = OS.has_feature("mobile")
-	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if is_mobile else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	var is_mobile: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if is_mobile else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sunlight.directional_shadow_split_1 = 0.24 if is_mobile else 0.074
 	sunlight.directional_shadow_split_2 = 0.201
 	sunlight.directional_shadow_split_3 = 0.492
@@ -188,9 +188,11 @@ func build_response() -> void :
 func set_quality(level: int) -> void :
 	quality = clampi(level, 0, 2)
 	var advanced: = renderer == "forward_plus"
-	var is_mobile: = OS.has_feature("mobile")
+	var is_mobile: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
 	sunlight.shadow_enabled = quality > 0
-	sunlight.directional_shadow_max_distance = (135.0 if quality == 2 else 82.0) if is_mobile else (216.0 if quality == 2 else 132.0)
+	if is_mobile:
+		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sunlight.directional_shadow_max_distance = (110.0 if quality == 2 else 52.0) if is_mobile else (216.0 if quality == 2 else 132.0)
 	sunlight.light_angular_distance = 0.447 if quality == 2 else (0.268 if quality == 1 else 0.0)
 	if advanced:
 		env.ssao_enabled = quality > 0
@@ -327,7 +329,8 @@ func apply() -> void :
 	sunlight.light_color = Color("a7c3fd").lerp(direct, day)
 	var stone: = foothills * (1.0 - clouds) * day * (1.0 - rain)
 	var fill: = (0.179 * day * (1.0 - 0.473 * clouds) + 0.214 * bounce + 0.034 * stone) * open_sky
-	diffuse_return.visible = fill > 0.004
+	var mob_gfx: = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+	diffuse_return.visible = fill > 0.004 and not (mob_gfx and quality == 0)
 	if diffuse_return.visible:
 		var azimuth: = Vector3( - source.x, 0.0, - source.z).normalized()
 		var returned: = azimuth - Vector3.UP * 0.096
@@ -364,7 +367,7 @@ func apply() -> void :
 	env.ambient_light_sky_contribution = lerpf(0.441, 0.68, day) - 0.258 * bounce
 	env.ambient_light_color = Color("7286a5").lerp(Color("c2d5f1").lerp(Color("eed4b3"), late * 0.757).lerp(Color("dae2ed"), clouds * 0.7), day)
 	env.ambient_light_color = env.ambient_light_color.lerp(Color("ffdcaf"), 0.675 * bounce)
-	env.ambient_light_energy = lerpf(0.593, 0.498 + 0.036 * clouds + 0.174 * shower, day) + flash * 0.853 + 0.064 * valley_light + 0.14 * stone
+	env.ambient_light_energy = (lerpf(0.593, 0.498 + 0.036 * clouds + 0.174 * shower, day) + flash * 0.853 + 0.064 * valley_light + 0.14 * stone) * (1.14 if (mob_gfx and quality == 0) else 1.0)
 	if renderer == "gl_compatibility":
 
 
@@ -420,7 +423,7 @@ func apply() -> void :
 	air = Vector3(0.021, 0.036, 0.055).lerp(air, day) + Vector3(0.52, 0.63, 0.94) * flash
 	var band: = Vector4(air.x, air.y, air.z, mass)
 	if optical_layer:
-		optical_layer.visible = quality == 2 if OS.has_feature("mobile") else quality > 0
+		optical_layer.visible = quality == 2 if mob_gfx else quality > 0
 		var sharp: = (0.931 if renderer == "forward_plus" else 0.287) * (1.0 - 0.164 * drizzle)
 
 
@@ -433,7 +436,7 @@ func apply() -> void :
 		lens_response.set_shader_parameter("controls", Vector4(sharp, day * (1.0 - clouds), day, marine * mass))
 	if shafts:
 		var brightness: = (1.0 - smoothstep(0.231, 0.705, cover)) * smoothstep(0.023, 0.132, path.y) * day
-		shafts.visible = quality > 0 and brightness > 0.005
+		shafts.visible = (quality == 2 if mob_gfx else quality > 0) and brightness > 0.005
 		if shafts.visible:
 			var scatter_colour: = Vector3(1.0, 0.794, 0.525).lerp(Vector3(1.0, 0.465, 0.17), golden)
 			low_sun.set_shader_parameter("direction", path)
@@ -445,7 +448,7 @@ func apply() -> void :
 		var mantle: = smoothstep(0.00368, 0.00728, mist)
 		var vapour: = (0.00203 * rain + 0.00412 * mantle) * (1.0 - 0.618 * alpine)
 		vapour *= 1.0 - 0.363 * drizzle
-		scattering.visible = quality > 0 and (strength > 0.01 or vapour > 1e-05)
+		scattering.visible = (quality == 2 if mob_gfx else quality > 0) and (strength > 0.01 or vapour > 1e-05)
 		if scattering.visible:
 			var density: = (0.000246 + 0.00191 * mass) * (0.765 + 0.32 * day) + 0.00071 * rain
 
